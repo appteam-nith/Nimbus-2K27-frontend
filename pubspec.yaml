@@ -45,4 +45,5 @@ flutter:
         - asset: assets/fonts/CourierPrime-Bold.ttf
           weight: 700
   assets:
+    - shorebird.yaml
     - assets/images/

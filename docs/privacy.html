@@ -21,7 +21,7 @@
 <body>
 <main>
   <h1>Nimbus privacy policy</h1>
-  <p class="muted">Last updated: 26 December 2026</p>
+  <p class="muted">Last updated: 27 December 2026</p>
   <p>Nimbus is the events and attendance app of the Nimbus tech fest at NIT Hamirpur. AppTeam NITH, a student club of the
     institute, makes and runs it. This page covers the Android app and its server.</p>
 
@@ -35,6 +35,8 @@
     <li><b>Your phone.</b> A random number that the app makes for each install. We keep it only in scrambled (hashed) form,
       to stop one phone from checking in several students. We also keep the name of the app or browser that signed in, and
       use your IP address for a short time to block too many requests.</li>
+    <li><b>App updates.</b> When the app looks for an update, it sends the app version, the type of phone system and another
+      random number made for each install. If an update fails, it also sends the error.</li>
   </ul>
   <p>We do not collect your location, contacts or files. There are no ads and no tracking tools in the app.</p>
 
@@ -53,7 +55,7 @@
       email, roll number, department and year.</li>
     <li><b>App team admins</b> can see accounts and their points, to run the app.</li>
     <li><b>Google</b> handles sign-in through Firebase Authentication. <b>Amazon Web Services</b> hosts our server and
-      database. They work with the data for us.</li>
+      database. <b>Shorebird</b> delivers app updates and gets only the update details above. They work with the data for us.</li>
   </ul>
   <p>We do not sell your data or give it to advertisers.</p>
 
