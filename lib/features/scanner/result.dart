@@ -26,12 +26,12 @@ class ScanResult extends StatelessWidget {
       Checkin.already => (
         'ERR 0409 · DUPLICATE',
         "YOU'RE\nALREADY IN.",
-        '${event.title} · checked in at 10:42 AM. One check-in per event, no double points.',
+        '${event.title} · checked in${event.markedAt == null ? '' : ' at ${event.markedAt}'}. One check-in per event, no double points.',
       ),
       Checkin.network => (
         'ERR 0503 · OFFLINE',
         'NO\nCONNECTION.',
-        "We saved your scan and will retry when you're back online.",
+        "Your scan was not sent. Get back online, then scan the code on the screen again.",
       ),
       Checkin.queued => (
         'NO NETWORK · SAVED LOCALLY',
@@ -46,12 +46,27 @@ class ScanResult extends StatelessWidget {
       Checkin.wrongEvent => (
         'ERR 0420 · WRONG EVENT',
         'WRONG\nEVENT CODE.',
-        'You are scanning for ${event.title}, but this code opens Drone Flight Demo.',
+        'You are scanning for ${event.title}, but this code is for another event.',
+      ),
+      Checkin.early => (
+        'ERR 0425 · TOO EARLY',
+        'NOT OPEN\nYET.',
+        'Check-in for ${event.title} opens at ${event.time}.',
+      ),
+      Checkin.device => (
+        'ERR 0409 · PHONE USED',
+        'THIS PHONE\nIS USED.',
+        'Another student already checked in to ${event.title} from this phone. One phone, one student.',
+      ),
+      Checkin.busy => (
+        'ERR 0429 · SLOW DOWN',
+        'TOO MANY\nSCANS.',
+        'Wait a minute, then scan again.',
       ),
       Checkin.closed => (
         'ERR 0430 · CLOSED',
         'CHECK-IN\nIS CLOSED.',
-        'Check-in for ${event.title} closed at ${event.end}. Ask the club organiser.',
+        'Check-in for ${event.title} is closed. Ask the club organiser.',
       ),
       _ => (
         'ERR 0410 · EXPIRED CODE',

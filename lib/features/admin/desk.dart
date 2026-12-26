@@ -6,7 +6,9 @@ import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:nimbus/data/mock/fixtures.dart';
+import 'package:nimbus/data/clock.dart';
+import 'package:nimbus/data/session.dart';
+import 'package:nimbus/data/time.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/features/admin/shell.dart';
 
@@ -16,14 +18,19 @@ class Desk extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final managed = ref.watch(appDataProvider).managed;
     final active = managed.where((e) => e.status == Status.live).firstOrNull;
-    final upcoming = managed
+    final planned = managed
         .where((e) => [Status.upcoming, Status.draft].contains(e.status))
-        .take(3);
+        .toList();
+    final upcoming = planned.take(3);
+    final now = ref.watch(nowProvider)(), today = dayLabel(now);
+    final checkins = managed
+        .where((e) => e.day == today)
+        .fold(0, (sum, e) => sum + e.count);
     return Slip(
       children: [
         AdminHeader(
           'DESK',
-          '$today · ${upcoming.length} events this week',
+          '$today · ${planned.length} coming up',
           badge: true,
         ),
         const DashedDivider(solid: true),
@@ -31,9 +38,9 @@ class Desk extends ConsumerWidget {
         Row(
           children: [
             for (final stat in [
-              ('CHECK-INS', '148'),
-              ('EVENTS', '${upcoming.length}'),
-              ('LIVE NOW', active == null ? '0' : '62'),
+              ('CHECK-INS', '$checkins'),
+              ('EVENTS', '${planned.length}'),
+              ('LIVE NOW', '${active?.count ?? 0}'),
             ]) ...[
               if (stat.$1 != 'CHECK-INS') ...[
                 Container(height: 50, width: 1, color: context.n.hairline),
@@ -97,14 +104,22 @@ class Desk extends ConsumerWidget {
               ],
             ),
           ),
+        if (ref.watch(isAppTeamProvider)) ...[
+          gap(18),
+          const LeaderLine('APP TEAM', '', null, 12),
+          gap(10),
+          for (final (label, path) in const [
+            ('USERS, ROLES AND POINTS', '/admin/team/users'),
+            ('CLUB RANKING', '/admin/team/clubs'),
+          ]) ...[
+            SecondaryButton(label, () => context.push(path), height: 44),
+            gap(8),
+          ],
+        ],
         gap(30),
         const NewButton(),
         gap(18),
-        const Caption(
-          '*** CLUB DESK · ROBOTICS CLUB ***',
-          center: true,
-          bold: true,
-        ),
+        Caption('*** ${ref.watch(deskProvider)} ***', center: true, bold: true),
       ],
     );
   }
@@ -136,11 +151,13 @@ class LiveCard extends StatelessWidget {
                 gap(8),
                 Row(
                   children: [
-                    const InkText('62', size: 28),
+                    InkText('${event.count}', size: 28),
                     space(10),
                     const Caption('checked in'),
-                    space(36),
-                    const Expanded(child: Meter(62 / 80)),
+                    if (turnout(event) case final part?) ...[
+                      space(36),
+                      Expanded(child: Meter(part)),
+                    ],
                   ],
                 ),
                 gap(10),

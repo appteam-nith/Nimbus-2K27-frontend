@@ -2,10 +2,10 @@
 
 **Be there. Get counted.** Nimbus is a campus events and attendance app for NIT Hamirpur students.
 Students sign in with their college Google account, scan an event QR to mark attendance, earn points,
-and climb the club and student leaderboards. Club admins create events and run a rotating (dynamic) QR.
+and climb the club and student leaderboards. Club organisers create events and run a rotating (dynamic) QR.
 
-This repository contains **only the Flutter (Dart) frontend**. There is no backend. All data comes from
-a mock data layer that sits behind repository interfaces, so a real API can replace it later.
+This repository contains the Flutter (Dart) app. Built with an `API_URL` it uses the Nimbus backend.
+Built without one it runs on made-up demo data, which needs no server.
 
 The look is a **thermal-receipt / paper-slip** aesthetic, set entirely in **Courier Prime**, in two themes:
 **PAPER** (light) and **CARBON** (dark).
@@ -126,7 +126,8 @@ The golden images are pixel comparisons, so a different Flutter version fails th
 |---|---|
 | Launch animation | Open the app. The logo grows into the sign-in or the Events tab. Swipe the app away from recents and open it again to see it again. |
 | Student | On the sign-in screen tap **Continue with Google**. You land on the Events tab. Try the Leaderboard and Profile tabs and the day strip. |
-| Club admin (demo) | On the sign-in screen, **press and hold the Nimbus logo**. You land on the club Desk. Create an event, publish it, open its QR, view attendees, end or cancel it. |
+| Club organiser (demo) | On the sign-in screen, **press and hold the Nimbus logo**. You land on the club Desk. Create an event, publish it, open its QR, view attendees, end or cancel it, and declare its winners. |
+| App team (demo) | On the sign-in screen, **double-tap the Nimbus logo**. The same tabs open, and the Desk also has users, roles, points and the club ranking. |
 | Check in | Tap **MARK ATTENDANCE** on the live event and allow the camera. Scan the QR from the admin's phone. One phone cannot scan its own screen, so use two phones. |
 | Theme | Profile > theme selector switches **PAPER** (light) and **CARBON** (dark). |
 | Log out | Profile > **LOG OUT**. This also leaves the admin Desk. |
@@ -134,19 +135,17 @@ The golden images are pixel comparisons, so a different Flutter version fails th
 A debug build has one more tool: long-press a blank area to open the **state gallery**, which lists every screen state
 by Figma node. It is the quickest way to see loading, empty and offline screens. Release builds do not include it.
 
-All data is made up and lives in memory. Each install starts with the same fake semester. Google sign-in, CSV export
-and the QR codes are simulated.
+Without `API_URL` all data is made up and lives in memory. Google sign-in, CSV export and the QR codes are then simulated.
 
 ### 7. Connecting the backend
 
-Do the work in **[docs/10_BACKEND_TODO.md](docs/10_BACKEND_TODO.md)**, step by step. Start with **[docs/09_BACKEND_INTEGRATION.md](docs/09_BACKEND_INTEGRATION.md)** for the background. It lists which screens already use the
-repository interfaces, which still read the mock data, the values that are fixed in the code, and the rules the server
-has to keep. In short:
+Copy `config.example.json` to `config.json`, fill it in, and run:
 
-1. Implement the interfaces in `lib/data/repositories/contracts.dart` with real API calls.
-2. Override the matching providers from `lib/data/repositories/providers.dart` in `lib/main.dart`.
-3. Move the screens listed as "not wired yet" onto those providers.
-4. Delete the long-press admin shortcut when the sign-in result carries the real role.
+```bash
+flutter run --dart-define-from-file=config.json
+```
+
+[docs/09_BACKEND_INTEGRATION.md](docs/09_BACKEND_INTEGRATION.md) explains each value, the Firebase setup, and what is still open.
 
 Do not change colours, type, spacing or the Nimbus logo. The Figma file is the source of truth for those.
 
@@ -188,8 +187,8 @@ on a visual detail, **Figma wins**.
 | `docs/06_TASKS.md` | The full ordered task list, with commit suggestions |
 | `docs/07_GIT_RULES.md` | Commit and author rules (strict) |
 | `docs/08_QA_CHECKLIST.md` | Final acceptance checklist against Figma |
-| `docs/09_BACKEND_INTEGRATION.md` | What is ready for the backend, what is still mock, what the server must supply |
-| `docs/10_BACKEND_TODO.md` | The step-by-step list of app-side work to connect the backend, including the admin role |
+| `docs/09_BACKEND_INTEGRATION.md` | How the app talks to the backend, Firebase setup, what is still open |
+| `docs/10_BACKEND_TODO.md` | The original to-do list for the integration, kept for history |
 | `docs/PROMPT_FOR_GPT.md` | Ready-to-paste kickoff prompt for the coding agent |
 | `AGENTS.md` | Short standing instructions for any coding agent |
 

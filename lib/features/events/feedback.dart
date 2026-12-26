@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Feedback;
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/palette.dart';
 import 'package:nimbus/core/theme/spacing.dart';
@@ -10,8 +10,9 @@ import 'package:nimbus/core/widgets/receipt.dart';
 import 'package:nimbus/core/widgets/sticker.dart';
 import 'package:nimbus/data/models/models.dart';
 
-Future<bool> showEventFeedback(BuildContext context, Event event) async =>
-    await showModalBottomSheet<bool>(
+/// Null when the student skips it.
+Future<Feedback?> showEventFeedback(BuildContext context, Event event) =>
+    showModalBottomSheet<Feedback>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Palette.clear,
@@ -19,8 +20,7 @@ Future<bool> showEventFeedback(BuildContext context, Event event) async =>
         duration: Duration(milliseconds: 280),
       ),
       builder: (_) => EventFeedbackSheet(event),
-    ) ??
-    false;
+    );
 
 List<String> feedbackOptionsForRating(int rating) => switch (rating) {
   <= 3 => const [
@@ -45,6 +45,23 @@ class _EventFeedbackSheetState extends State<EventFeedbackSheet> {
   final customFeedback = TextEditingController();
   final selectedOptions = <String>{};
   int? rating;
+
+  /// The server takes up to this many characters.
+  static const maxComment = 500;
+
+  Feedback get answer {
+    final text = customFeedback.text.trim();
+    final written = selectedOptions.contains('OTHERS') && text.isNotEmpty;
+    return (
+      rating: rating!,
+      options: selectedOptions.toList(),
+      comment: !written
+          ? null
+          : text.length > maxComment
+          ? text.substring(0, maxComment)
+          : text,
+    );
+  }
 
   @override
   void dispose() {
@@ -146,10 +163,10 @@ class _EventFeedbackSheetState extends State<EventFeedbackSheet> {
               gap(14),
               PrimaryButton(
                 'SUBMIT FEEDBACK',
-                rating == null ? null : () => Navigator.pop(context, true),
+                rating == null ? null : () => Navigator.pop(context, answer),
               ),
               gap(10),
-              SecondaryButton('NOT NOW', () => Navigator.pop(context, false)),
+              SecondaryButton('NOT NOW', () => Navigator.pop(context)),
             ],
           ),
         ),

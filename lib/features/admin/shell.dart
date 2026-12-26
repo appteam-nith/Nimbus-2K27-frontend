@@ -3,7 +3,10 @@ import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/widgets/ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:nimbus/data/api/client.dart';
+import 'package:nimbus/data/session.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/core/widgets/tabs.dart';
 
@@ -26,20 +29,21 @@ class AdminShell extends StatelessWidget {
   );
 }
 
-class AdminHeader extends StatelessWidget {
+class AdminHeader extends ConsumerWidget {
   const AdminHeader(this.title, this.subtitle, {super.key, this.badge = false});
   final String title, subtitle;
   final bool badge;
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context, WidgetRef ref) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Caption('CLUB DESK · ROBOTICS CLUB'),
+      Caption(ref.watch(deskProvider)),
       gap(2),
       Row(
         children: [
           Expanded(child: InkText(title, size: 36)),
-          if (badge) const Sticker('ADMIN'),
+          if (badge)
+            Sticker(ref.watch(isAppTeamProvider) ? 'ADMIN' : 'ORGANISER'),
         ],
       ),
       gap(4),
@@ -56,6 +60,92 @@ void back(BuildContext context, [String fallback = '/admin/desk']) {
     context.go(fallback);
   }
 }
+
+/// Runs [action] and shows why it failed. Returns whether it worked.
+Future<bool> attempt(
+  BuildContext context,
+  Future<void> Function() action,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    await action();
+    return true;
+  } on ApiException catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(failure(e))));
+  } on StateError catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(failure(e))));
+  }
+  return false;
+}
+
+/// A row of choices with one of them on.
+class Segments extends StatelessWidget {
+  const Segments(
+    this.labels,
+    this.selected,
+    this.choose, {
+    super.key,
+    this.size = 14,
+  });
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> choose;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final n = context.n;
+    return Row(
+      children: [
+        for (final (i, label) in labels.indexed)
+          Expanded(
+            child: Semantics(
+              button: true,
+              selected: i == selected,
+              child: GestureDetector(
+                onTap: () => choose(i),
+                child: Container(
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: i == selected ? n.ink : n.paper,
+                    border: Border.all(color: n.ink, width: 1.5),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: InkText(
+                      label,
+                      size: size,
+                      color: i == selected ? n.paper : n.ink,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Why a list did not load, and a button to try again.
+class Problem extends StatelessWidget {
+  const Problem(this.text, this.retry, {super.key});
+  final String text;
+  final VoidCallback retry;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      gap(65),
+      Caption(text, center: true),
+      gap(24),
+      SecondaryButton('TRY AGAIN', retry),
+    ],
+  );
+}
+
+/// How full an event is, or null when the club gave no expected number.
+double? turnout(Event e) => e.expected == null ? null : e.count / e.expected!;
 
 String manage(Event e) => '/admin/events/${e.id}';
 String editor(Event e) => '${manage(e)}/edit';

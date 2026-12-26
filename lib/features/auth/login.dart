@@ -4,10 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nimbus/core/theme/theme_mode.dart';
 import 'package:nimbus/core/motion/motion.dart';
+import 'package:nimbus/data/api/client.dart';
+import 'package:nimbus/data/api/config.dart';
+import 'package:nimbus/data/clock.dart';
 import 'package:nimbus/data/mock/campus.dart';
-import 'package:nimbus/data/models/models.dart';
-import 'package:nimbus/data/repositories/providers.dart';
 import 'package:nimbus/data/mock/fixtures.dart';
+import 'package:nimbus/data/models/models.dart';
+import 'package:nimbus/data/repositories/contracts.dart';
+import 'package:nimbus/data/repositories/providers.dart';
 import 'package:nimbus/features/auth/sign_in.dart';
 
 class Login extends ConsumerStatefulWidget {
@@ -19,9 +23,16 @@ class Login extends ConsumerStatefulWidget {
 
 class _Login extends ConsumerState<Login> {
   late String state = widget.initial;
-  Future<void> login({bool admin = false}) async {
+
+  /// The refused account, or why sign-in failed.
+  String detail = personalEmail;
+  Session? session;
+
+  Future<void> login({bool admin = false, bool appTeam = false}) async {
     if (state.isEmpty || state == 'offline') {
-      ref.read(campusProvider).admin = admin;
+      ref.read(campusProvider)
+        ..admin = admin
+        ..appTeam = appTeam;
     }
     if (state == 'rejected') {
       setState(() => state = '');
@@ -32,32 +43,38 @@ class _Login extends ConsumerState<Login> {
       return;
     }
     setState(() => state = 'loading');
-    final data = ref.read(campusProvider);
+    Future<void>.delayed(Motion.beat, () {
+      if (mounted && state == 'loading') setState(() => state = 'loading2');
+    });
     try {
-      final ok = await Future.wait<Object?>([
-        ref.read(authRepositoryProvider).login(collegeEmail),
-        Future<bool>.delayed(Motion.beat, () {
-          if (mounted) setState(() => state = 'loading2');
-          return true;
-        }),
-      ]);
+      final result = await ref.read(authRepositoryProvider).login();
       if (!mounted) return;
-      setState(
-        () => state = ok.first != null
-            ? 'success'
-            : data.network.offline
-            ? 'offline'
-            : 'rejected',
-      );
-      if (ok.first case final Session session) {
-        // The role comes from the sign-in result, not from the screen.
-        ref.read(isAdminProvider.notifier).set(session.admin);
-        await Future<void>.delayed(Motion.beat);
-        if (mounted) await enter();
-      }
+      // The role comes from the sign-in result, not from the screen.
+      ref.read(isAdminProvider.notifier).set(result.admin);
+      ref.read(isAppTeamProvider.notifier).set(result.appTeam);
+      setState(() {
+        session = result;
+        state = 'success';
+      });
+      await Future<void>.delayed(Motion.beat);
+      if (mounted) await enter();
+    } on SignInCancelled {
+      if (mounted) setState(() => state = '');
+    } on SignInRejected catch (e) {
+      fail('rejected', e.email);
+    } on ApiException catch (e) {
+      fail('error', e.message);
     } on StateError {
-      if (mounted) setState(() => state = 'offline');
+      fail('offline');
     }
+  }
+
+  void fail(String next, [String? reason]) {
+    if (!mounted) return;
+    setState(() {
+      state = next;
+      detail = reason ?? detail;
+    });
   }
 
   Future<void> enter() async {
@@ -71,6 +88,14 @@ class _Login extends ConsumerState<Login> {
   Widget build(BuildContext context) => SignIn(
     login: login,
     state: state,
-    loginAsAdmin: () => login(admin: true),
+    detail: detail,
+    session: session ?? demoSession,
+    now: ref.watch(nowProvider)(),
+    loginAsAdmin: ref.watch(apiProvider) == null
+        ? () => login(admin: true)
+        : null,
+    loginAsAppTeam: ref.watch(apiProvider) == null
+        ? () => login(admin: true, appTeam: true)
+        : null,
   );
 }

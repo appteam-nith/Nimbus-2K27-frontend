@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:nimbus/core/widgets/confirm.dart';
 import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
@@ -8,7 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nimbus/data/app_data.dart';
 import 'package:nimbus/data/repositories/providers.dart';
-import 'package:nimbus/data/mock/fixtures.dart';
+import 'package:nimbus/data/api/client.dart';
+import 'package:nimbus/data/api/config.dart';
+import 'package:nimbus/data/clock.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/features/admin/event_time.dart';
 import 'package:nimbus/features/admin/shell.dart';
@@ -23,9 +27,36 @@ class Manage extends ConsumerStatefulWidget {
 }
 
 class _Manage extends ConsumerState<Manage> {
+  Timer? timer;
+  List<Attendee> latest = const [];
+
+  /// Keeps the check-ins on the screen current while students scan.
+  Future<void> loadLatest() async {
+    try {
+      final guests = await ref
+          .read(adminRepositoryProvider)
+          .guests(widget.event.id);
+      if (mounted) setState(() => latest = guests);
+    } on StateError {
+      // Keep the last list.
+    } on ApiException {
+      // The same.
+    }
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    loadLatest();
+    if (ref.read(apiProvider) != null) {
+      timer = Timer.periodic(const Duration(seconds: 10), (_) => loadLatest());
+    }
     if (['end', 'cancel'].contains(widget.variant)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -36,21 +67,27 @@ class _Manage extends ConsumerState<Manage> {
   }
 
   Future<void> finish() async {
-    final e = widget.event;
+    final e = ref.read(appDataProvider).find(widget.event.id) ?? widget.event;
+    final count = checkedIn(e);
     final cancel = widget.variant == 'cancel';
     final ok = await confirm(
       context,
       cancel ? 'CANCEL THIS\nEVENT?' : 'END THIS\nEVENT?',
       cancel
           ? 'It has not started. Students who saved it will see it as cancelled. This cannot be undone.'
-          : 'Check-in closes now and the QR stops working. The 62 students who already checked in keep their points.',
+          : 'Check-in closes now and the QR stops working. ${count == 0 ? 'Nobody has checked in yet.' : 'Everyone who already checked in ($count) keeps their points.'}',
       cancel ? 'CANCEL EVENT' : 'END EVENT',
       cancel ? 'KEEP EVENT' : 'KEEP IT OPEN',
       caption: 'CONFIRM · ${e.title.toUpperCase()}',
     );
     if (!mounted) return;
     if (ok) {
-      await ref.read(adminRepositoryProvider).closeEvent(e.id, cancel: cancel);
+      final done = await attempt(
+        context,
+        () =>
+            ref.read(adminRepositoryProvider).closeEvent(e.id, cancel: cancel),
+      );
+      if (!done) return;
       await ref.read(appDataProvider.notifier).refresh();
       if (!mounted) return;
       context.go(cancel ? '/admin/events?state=past' : '${manage(e)}/ended');
@@ -58,6 +95,9 @@ class _Manage extends ConsumerState<Manage> {
       context.go('/admin/desk');
     }
   }
+
+  /// The list is newer than the event, unless it has not loaded.
+  int checkedIn(Event e) => latest.length > e.count ? latest.length : e.count;
 
   void snack(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -79,7 +119,11 @@ class _Manage extends ConsumerState<Manage> {
       snack('Pick a time after ${e.end}.');
       return;
     }
-    await ref.read(adminRepositoryProvider).extendEvent(e.id, end);
+    final done = await attempt(
+      context,
+      () => ref.read(adminRepositoryProvider).extendEvent(e, end),
+    );
+    if (!done) return;
     await ref.read(appDataProvider.notifier).refresh();
     if (mounted) snack('Check-in now closes at $end.');
   }
@@ -87,7 +131,9 @@ class _Manage extends ConsumerState<Manage> {
   @override
   Widget build(BuildContext context) {
     final e = ref.watch(appDataProvider).find(widget.event.id) ?? widget.event;
-    final left = timeLeft(clock, e.end);
+    final left = timeLeft(clockLabel(ref.watch(nowProvider)()), e.end);
+    final count = checkedIn(e), club = e.club.isEmpty ? 'CLUB EVENT' : e.club;
+    final live = e.status == Status.live;
     final n = context.n;
     final path = manage(e);
     return Scaffold(
@@ -96,13 +142,13 @@ class _Manage extends ConsumerState<Manage> {
         minHeight: 756,
         children: [
           BackLink(() => back(context), inset: 14),
-          const Caption('ROBOTICS CLUB · LIVE'),
+          Caption('${club.toUpperCase()}${live ? ' · LIVE' : ''}'),
           gap(4),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: InkText(e.title.toUpperCase(), size: 32)),
-              Sticker('LIVE', solid: true, color: n.danger),
+              if (live) Sticker('LIVE', solid: true, color: n.danger),
             ],
           ),
           gap(10),
@@ -112,21 +158,24 @@ class _Manage extends ConsumerState<Manage> {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              const InkText('62', size: 64),
+              InkText('$count', size: 64),
               space(20),
               const InkText('CHECKED IN'),
             ],
           ),
           gap(14),
-          const Meter(62 / 80, height: 12),
-          gap(6),
+          if (e.expected case final expected?) ...[
+            Meter(count / expected, height: 12),
+            gap(6),
+          ],
           Row(
             children: [
-              const Flexible(
-                flex: 8,
-                fit: FlexFit.tight,
-                child: Caption('62 OF 80 EXPECTED'),
-              ),
+              if (e.expected != null)
+                Flexible(
+                  flex: 8,
+                  fit: FlexFit.tight,
+                  child: Caption('$count OF ${e.expected} EXPECTED'),
+                ),
               Flexible(
                 flex: 9,
                 child: FittedBox(
@@ -174,12 +223,17 @@ class _Manage extends ConsumerState<Manage> {
           gap(12),
           const Caption('LATEST CHECK-INS', bold: true),
           gap(4),
-          for (final person in checkedIn.take(4)) ...[
+          if (latest.isEmpty) ...[
+            gap(8),
+            const Caption('Nobody yet.'),
+            gap(12),
+          ],
+          for (final person in latest.take(4)) ...[
             SizedBox(
               height: 43,
               child: Row(
                 children: [
-                  Avatar(person.name[0]),
+                  Avatar(initials(person.name).characters.first),
                   space(10),
                   Expanded(child: InkText(person.name)),
                   Caption(person.time),
@@ -190,7 +244,7 @@ class _Manage extends ConsumerState<Manage> {
           ],
           gap(4),
           TextLinkButton(
-            'VIEW ALL 62 ATTENDEES  ›',
+            'VIEW ALL $count ATTENDEES  ›',
             () => context.push('$path/attendees'),
             color: n.accent,
           ),

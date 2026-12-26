@@ -1,19 +1,33 @@
 import 'package:flutter/material.dart';
+import 'package:nimbus/data/time.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 
 class DayStrip extends StatelessWidget {
-  const DayStrip(this.day, this.select, {super.key});
-  final int day;
-  final ValueChanged<int> select;
+  const DayStrip(this.day, this.select, {super.key, this.marked = const []});
+  final DateTime day;
+  final ValueChanged<DateTime> select;
+
+  /// Days that have events. They carry a dot.
+  final Iterable<DateTime> marked;
+
+  DateTime _plus(int days) => DateTime(day.year, day.month, day.day + days);
+
+  /// A swipe opens the week before or after.
+  void _swipe(DragEndDetails details) {
+    final speed = details.primaryVelocity ?? 0;
+    if (speed.abs() > 200) select(_plus(speed < 0 ? 7 : -7));
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final strip = Row(
         children: List.generate(7, (i) {
-          final selected = i + 15 == day;
+          final date = _plus(i + 1 - day.weekday);
+          final selected = sameDay(date, day);
           final color = selected ? context.n.paper : context.n.ink;
           return Expanded(
             child: Semantics(
@@ -21,7 +35,7 @@ class DayStrip extends StatelessWidget {
               selected: selected,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => select(i + 15),
+                onTap: () => select(date),
                 child: AnimatedContainer(
                   duration: Motion.toggle,
                   height: MediaQuery.textScalerOf(context).scale(12) > 14
@@ -44,9 +58,9 @@ class DayStrip extends StatelessWidget {
                         ][i],
                         color: selected ? color : context.n.muted,
                       ),
-                      InkText('${15 + i}', size: 16, color: color),
+                      InkText('${date.day}', size: 16, color: color),
                       gap(4),
-                      if (i != 2 && i != 6)
+                      if (marked.any((d) => sameDay(d, date)))
                         Container(width: 4, height: 4, color: color),
                     ],
                   ),
@@ -56,10 +70,12 @@ class DayStrip extends StatelessWidget {
           );
         }),
       );
-      if (box.maxWidth >= 308) return strip;
+      if (box.maxWidth >= 308) {
+        return GestureDetector(onHorizontalDragEnd: _swipe, child: strip);
+      }
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        reverse: day >= 20,
+        reverse: day.weekday >= DateTime.saturday,
         child: SizedBox(width: 308, child: strip),
       );
     },

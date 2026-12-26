@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nimbus/core/theme/theme_mode.dart';
+import 'package:nimbus/data/session.dart';
 import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
@@ -29,9 +30,11 @@ class _Launch extends ConsumerState<Launch> {
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     if (mounted) {
       context.go(
-        (ref.read(preferences).getBool('signed') ?? false)
-            ? '/events'
-            : '/sign-in',
+        !(ref.read(preferences).getBool('signed') ?? false)
+            ? '/sign-in'
+            : ref.read(isAdminProvider)
+            ? '/admin/desk'
+            : '/events',
       );
     }
   }

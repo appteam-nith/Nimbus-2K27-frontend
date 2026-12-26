@@ -2,6 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 
+/// `AS` for `Aarav Sharma`.
+String initials(String name) => name
+    .trim()
+    .split(RegExp(r'\s+'))
+    .take(2)
+    .map((word) => word.characters.firstOrNull ?? '')
+    .join()
+    .toUpperCase();
+
 class Avatar extends StatelessWidget {
   const Avatar(
     this.initial, {

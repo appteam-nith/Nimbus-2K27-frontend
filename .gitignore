@@ -49,3 +49,6 @@ app.*.map.json
 *.keystore
 key.properties
 .idea/
+
+# Build values. Copy config.example.json to config.json.
+/config.json

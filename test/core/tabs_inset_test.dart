@@ -11,7 +11,7 @@ Future<Size> sizeWith(WidgetTester tester, EdgeInsets inset) async {
     MediaQuery(
       data: MediaQueryData(padding: inset, viewPadding: inset),
       child: MaterialApp(
-        theme: ThemeData(extensions: [NimbusTheme(Palette.paper)]),
+        theme: ThemeData(extensions: [const NimbusTheme(Palette.paper)]),
         home: Scaffold(bottomNavigationBar: ReceiptTabs(0, (_) {})),
       ),
     ),

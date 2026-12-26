@@ -1,13 +1,12 @@
 import 'package:nimbus/data/app_data.dart';
 import 'package:flutter/material.dart';
-import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:nimbus/data/mock/fixtures.dart';
 import 'package:nimbus/data/models/models.dart';
+import 'package:nimbus/data/session.dart';
 import 'package:nimbus/features/admin/shell.dart';
 import 'package:nimbus/features/admin/desk.dart';
 
@@ -39,6 +38,7 @@ class _AdminEvents extends ConsumerState<AdminEvents> {
     }
   }
 
+  static const pageSize = 6;
   bool expanded = false;
   Future<void> more() async {
     setState(() => loading = true);
@@ -51,9 +51,12 @@ class _AdminEvents extends ConsumerState<AdminEvents> {
     }
   }
 
+  /// Demo events have no date, so they keep their order.
+  static DateTime _start(Event e) => e.startsAt ?? DateTime(0);
+
   @override
   Widget build(BuildContext context) {
-    final n = context.n;
+    final team = ref.watch(isAppTeamProvider);
     final items = ref
         .watch(appDataProvider)
         .managed
@@ -65,39 +68,26 @@ class _AdminEvents extends ConsumerState<AdminEvents> {
           },
         )
         .toList();
-    if (expanded && filter == 2) {
-      for (final e in schedule.skip(2)) {
-        items.add(e.update(Status.ended));
-      }
+    final total = items.length;
+    // The newest ended event comes first.
+    if (filter == 2) {
+      items.sort((a, b) => _start(b).compareTo(_start(a)));
+      if (!expanded && total > pageSize) items.length = pageSize;
     }
     final empty = items.isEmpty || widget.variant == 'empty' && filter == 0;
     return Slip(
       children: [
-        const AdminHeader('EVENTS', '12 this semester'),
-        Row(
-          children: [
-            for (int i = 0; i < 3; i++)
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => setState(() {
-                    filter = i;
-                    loading = false;
-                  }),
-                  child: Container(
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: filter == i ? n.ink : n.paper,
-                      border: Border.all(color: n.ink, width: 1.5),
-                    ),
-                    child: InkText(
-                      filters[i],
-                      color: filter == i ? n.paper : n.ink,
-                    ),
-                  ),
-                ),
-              ),
-          ],
+        AdminHeader(
+          'EVENTS',
+          '${ref.watch(appDataProvider).managed.length} in total',
+        ),
+        Segments(
+          filters,
+          filter,
+          (i) => setState(() {
+            filter = i;
+            loading = false;
+          }),
         ),
         ConstrainedBox(
           constraints: BoxConstraints(minHeight: empty && !loading ? 264 : 494),
@@ -165,17 +155,18 @@ class _AdminEvents extends ConsumerState<AdminEvents> {
                         gap(3),
                         Caption(
                           filter == 1
-                              ? 'Started ${e.time} · 62 checked in'
-                              : '${e.day} · ${e.time} · ${filter == 2 ? '${headcounts[e.id] ?? 62} checked in' : e.venue}',
+                              ? 'Started ${e.time} · ${e.count} checked in'
+                              : '${e.day} · ${e.time} · ${filter == 2 ? '${e.count} checked in' : e.venue}'
+                                    '${team && e.club.isNotEmpty ? ' · ${e.club}' : ''}',
                         ),
                         gap(10),
                         const DashedDivider(),
                       ],
                     ),
                   ),
-                if (filter == 2 && !expanded) ...[
+                if (items.length < total) ...[
                   gap(14),
-                  Caption('Showing ${items.length} of 12'),
+                  Caption('Showing ${items.length} of $total'),
                   gap(8),
                   SecondaryButton('LOAD MORE', more, height: 44),
                 ],

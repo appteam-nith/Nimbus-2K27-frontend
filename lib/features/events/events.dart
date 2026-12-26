@@ -18,7 +18,10 @@ import 'package:nimbus/core/widgets/avatar.dart';
 import 'package:nimbus/features/events/day_strip.dart';
 import 'package:nimbus/features/events/event_row.dart';
 import 'package:nimbus/features/events/feedback.dart';
-import 'package:nimbus/core/theme/theme_mode.dart';
+import 'package:nimbus/data/api/client.dart';
+import 'package:nimbus/data/api/config.dart';
+import 'package:nimbus/data/clock.dart';
+import 'package:nimbus/data/time.dart';
 import 'package:nimbus/data/session.dart';
 
 class Events extends ConsumerStatefulWidget {
@@ -29,14 +32,23 @@ class Events extends ConsumerStatefulWidget {
 }
 
 class _Events extends ConsumerState<Events> {
-  late int day = widget.variant == 'empty' ? 21 : 20;
-  late List<Event> items = schedule.take(5).toList();
+  late final demo = ref.read(apiProvider) == null;
+  late DateTime day = demo && widget.variant == 'empty'
+      ? DateTime(2025, 12, 21)
+      : ref.read(nowProvider)();
+  late List<Event> items = demo ? schedule.take(5).toList() : const [];
+  AppLifecycleListener? lifecycle;
+  Timer? waiting;
   bool loading = false;
   String variant = '';
   bool feedbackDialogOpen = false;
   @override
   void initState() {
     super.initState();
+    if (!demo) {
+      lifecycle = AppLifecycleListener(onResume: reload);
+      waiting = Timer.periodic(const Duration(minutes: 1), (_) => checkEnded());
+    }
     variant = widget.variant;
     if (variant == 'many') items = schedule;
     if (variant == 'two') {
@@ -57,7 +69,54 @@ class _Events extends ConsumerState<Events> {
     }
   }
 
-  Future<void> select(int value) async {
+  @override
+  void dispose() {
+    lifecycle?.dispose();
+    waiting?.cancel();
+    super.dispose();
+  }
+
+  /// Brings the open day up to date without the loading state.
+  Future<void> reload() async {
+    final asked = day;
+    final refreshing = ref.read(appDataProvider.notifier).refresh();
+    try {
+      final result = await ref.read(eventsRepositoryProvider).events(asked);
+      if (mounted && !loading && asked == day) {
+        setState(() {
+          items = result;
+          variant = items.isEmpty ? 'empty' : '';
+        });
+      }
+    } on StateError {
+      // Keep what is on the screen.
+    } on ApiException {
+      // The same.
+    }
+    await refreshing;
+  }
+
+  /// While the student is checked in to a live event, asks whether the club
+  /// has ended it, so that the feedback sheet opens soon after.
+  Future<void> checkEnded() async {
+    final app = ref.read(appDataProvider);
+    final inside = app.events.any(
+      (e) => e.status == Status.live && app.confirmed.contains(e.id),
+    );
+    if (!inside) return;
+    try {
+      final ended = await ref
+          .read(feedbackRepositoryProvider)
+          .pendingFeedback();
+      if (mounted && ended.isNotEmpty) await reload();
+    } on StateError {
+      // The next minute tries again.
+    } on ApiException {
+      // The same.
+    }
+  }
+
+  Future<void> select(DateTime value) async {
     setState(() {
       day = value;
       loading = true;
@@ -65,8 +124,10 @@ class _Events extends ConsumerState<Events> {
     });
     final campus = ref.read(campusProvider);
     try {
-      final result = await ref.read(eventsRepositoryProvider).events(value);
-      await ref.read(appDataProvider.notifier).refresh();
+      final fetching = ref.read(eventsRepositoryProvider).events(value);
+      final refreshing = ref.read(appDataProvider.notifier).refresh();
+      final result = await fetching;
+      await refreshing;
       if (!mounted || value != day) return;
       setState(() {
         items = result;
@@ -78,13 +139,18 @@ class _Events extends ConsumerState<Events> {
         loading = false;
       });
     } on StateError {
-      if (mounted) {
-        setState(() {
-          variant = 'offline';
-          loading = false;
-        });
-      }
+      offline(value);
+    } on ApiException {
+      offline(value);
     }
+  }
+
+  void offline(DateTime value) {
+    if (!mounted || value != day) return;
+    setState(() {
+      variant = 'offline';
+      loading = false;
+    });
   }
 
   final liveKey = GlobalKey();
@@ -122,11 +188,15 @@ class _Events extends ConsumerState<Events> {
         Row(
           children: [
             const Expanded(child: InkText('EVENTS', size: 36)),
-            Avatar('AS', size: 52, onTap: () => context.go('/profile')),
+            Avatar(
+              initials(app.student.name),
+              size: 52,
+              onTap: () => context.go('/profile'),
+            ),
           ],
         ),
         gap(12),
-        DayStrip(day, select),
+        DayStrip(day, select, marked: marked(app)),
         gap(9),
         const DashedDivider(),
       ],
@@ -140,89 +210,88 @@ class _Events extends ConsumerState<Events> {
                   child: const EventSkeleton(),
                 )
               : variant == 'empty'
-              ? empty()
+              ? empty(app)
               : variant == 'offline'
-              ? saved()
+              ? saved(app)
               : timeline(data, app),
         ),
       ],
     );
   }
 
+  /// Opens the feedback sheet for the first ended event not asked about yet.
   void queueFeedback(AppData app) {
     if (!mounted || feedbackDialogOpen) return;
-    final ids = <String>{
-      ...app.events.map((event) => event.id),
-      ...app.managed.map((event) => event.id),
-    };
-    for (final id in ids) {
-      final event = app.find(id);
-      if (event == null ||
-          event.status != Status.ended ||
-          !app.confirmed.contains(id) ||
-          ref.read(feedbackPromptedProvider).contains(id)) {
-        continue;
-      }
-      feedbackDialogOpen = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
-          feedbackDialogOpen = false;
-          return;
-        }
-        if (!ref.read(feedbackPromptedProvider.notifier).markPrompted(id)) {
-          feedbackDialogOpen = false;
-          return;
-        }
+    final asked = ref.read(feedbackPromptedProvider);
+    final event = app.feedback.where((e) => !asked.contains(e.id)).firstOrNull;
+    if (event == null) return;
+    feedbackDialogOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          ref.read(feedbackPromptedProvider.notifier).markPrompted(event.id)) {
         unawaited(presentFeedback(event));
-      });
-      return;
-    }
+      } else {
+        feedbackDialogOpen = false;
+      }
+    });
   }
 
   Future<void> presentFeedback(Event event) async {
-    feedbackDialogOpen = true;
+    final messenger = ScaffoldMessenger.of(context);
+    final repository = ref.read(feedbackRepositoryProvider);
     try {
-      final prefs = ref.read(preferences);
-      final key = 'feedback_submitted_${event.id}';
-      if (prefs.getBool(key) != true) {
-        final submitted = await showEventFeedback(context, event);
-        if (submitted) await prefs.setBool(key, true);
-      }
+      final answer = await showEventFeedback(context, event);
+      if (answer != null) await repository.sendFeedback(event.id, answer);
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(failure(e))));
+    } on StateError catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(failure(e))));
     } finally {
-      if (mounted) {
-        feedbackDialogOpen = false;
-        queueFeedback(ref.read(appDataProvider));
-      }
+      feedbackDialogOpen = false;
+      if (mounted) queueFeedback(ref.read(appDataProvider));
     }
   }
 
-  Widget saved() => Column(
+  Iterable<DateTime> marked(AppData app) {
+    final now = ref.read(nowProvider)();
+    return [
+      for (final e in app.events) ?e.start(now),
+      for (final a in app.history) a.at,
+    ];
+  }
+
+  Widget saved(AppData app) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       OfflineBanner('Showing saved events.', () => select(day)),
       gap(16),
       const DashedDivider(),
       gap(14),
-      const LeaderLine('PENDING SYNC', '', null, 12),
-      gap(10),
-      Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(border: Border.all(color: context.n.ink)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            InkText('$clock  ${live.title}'),
-            gap(6),
-            const Caption('Scan saved. Retrying when online.'),
-            gap(12),
-            const Wrap(
-              children: [Sticker('PENDING'), Caption(' +10 PTS ON SYNC')],
-            ),
-          ],
+      if (demo) ...[
+        const LeaderLine('PENDING SYNC', '', null, 12),
+        gap(10),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(border: Border.all(color: context.n.ink)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkText('$clock  ${live.title}'),
+              gap(6),
+              const Caption('Scan saved. Retrying when online.'),
+              gap(12),
+              const Wrap(
+                children: [
+                  Sticker('PENDING'),
+                  Caption(' +$checkInPoints PTS ON SYNC'),
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
-      const Caption('SAVED · TODAY', bold: true),
-      for (final e in schedule.take(5).where((e) => e != live)) ...[
+      ],
+      Caption('SAVED · ${dayLabel(day).toUpperCase()}', bold: true),
+      for (final e in saveable(app)) ...[
         gap(14),
         Row(
           children: [
@@ -233,64 +302,98 @@ class _Events extends ConsumerState<Events> {
                 children: [InkText(e.title), Caption(e.venue)],
               ),
             ),
-            if (e.status != Status.attended)
-              InkText('+10', color: context.n.accent),
+            if (e.status == Status.live || e.status == Status.upcoming)
+              InkText('+$checkInPoints', color: context.n.accent),
           ],
         ),
         gap(6),
         const DashedDivider(),
       ],
       gap(36),
-      const Caption('Saved 10:31 AM. Live status unavailable offline.'),
+      Caption(
+        app.updatedAt == null
+            ? 'Nothing is saved yet. Connect once to load the events.'
+            : 'Saved ${clockLabel(app.updatedAt!)}. Live status unavailable offline.',
+      ),
     ],
   );
-  Widget empty() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      gap(60),
-      const DashedDivider(solid: true),
-      gap(12),
-      Caption(
-        '${const ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'][day - 15]} $day DEC',
-        bold: true,
-      ),
-      gap(26),
-      Stack(
-        children: [
-          const InkText('QUIET\nDAY.', size: 64),
-          Align(
-            alignment: Alignment.topRight,
-            child: Sticker(
-              'NO ITEMS',
-              color: context.n.muted,
-              angle: -.07,
-              stamp: true,
+
+  /// The events of the open day from the last answer of the server.
+  Iterable<Event> saveable(AppData app) {
+    if (demo) return schedule.take(5).where((e) => e != live);
+    return app.events.where((e) => sameDay(e.startsAt!, day));
+  }
+
+  /// The first event after the open day.
+  Event? nextUp(AppData app) {
+    final now = ref.read(nowProvider)();
+    final tomorrow = DateTime(day.year, day.month, day.day + 1);
+    final later = app.events
+        .where(
+          (e) =>
+              e.status == Status.upcoming &&
+              !(e.start(now)?.isBefore(tomorrow) ?? true),
+        )
+        .toList();
+    later.sort((a, b) => a.start(now)!.compareTo(b.start(now)!));
+    return later.firstOrNull;
+  }
+
+  Widget empty(AppData app) {
+    final next = nextUp(app);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        gap(60),
+        const DashedDivider(solid: true),
+        gap(12),
+        Caption(dayLabel(day).toUpperCase(), bold: true),
+        gap(26),
+        Stack(
+          children: [
+            const InkText('QUIET\nDAY.', size: 64),
+            Align(
+              alignment: Alignment.topRight,
+              child: Sticker(
+                'NO ITEMS',
+                color: context.n.muted,
+                angle: -.07,
+                stamp: true,
+              ),
             ),
+          ],
+        ),
+        gap(12),
+        const InkText(
+          'Nothing printed for this day. Go touch grass.',
+          bold: false,
+          height: 1.42,
+        ),
+        gap(24),
+        const DashedDivider(),
+        gap(14),
+        if (next == null)
+          const Caption('NO UPCOMING EVENTS YET', bold: true)
+        else ...[
+          const Caption('NEXT UP', bold: true),
+          gap(6),
+          InkText('${next.day}, ${next.time}', size: 16),
+          gap(6),
+          Caption('${next.title} · ${next.venue}'),
+          gap(24),
+          PrimaryButton(
+            'GO THERE',
+            () => select(next.start(ref.read(nowProvider)())!),
           ),
         ],
-      ),
-      gap(12),
-      const InkText(
-        'Nothing printed for today. Go touch grass.',
-        bold: false,
-        height: 1.42,
-      ),
-      gap(24),
-      const DashedDivider(),
-      gap(14),
-      const Caption('NEXT UP', bold: true),
-      gap(6),
-      const InkText('Mon 22 Dec, 4:00 PM', size: 16),
-      gap(6),
-      Caption('${schedule[5].title} · ${schedule[5].venue}'),
-      gap(24),
-      PrimaryButton('GO THERE', () => select(20)),
-      gap(28),
-      const DashedDivider(solid: true),
-      gap(12),
-      const LeaderLine('0 EVENTS', '+0 PTS'),
-    ],
-  );
+        gap(28),
+        const DashedDivider(solid: true),
+        gap(12),
+        const LeaderLine('0 EVENTS', '+0 PTS'),
+      ],
+    );
+  }
+
   Widget timeline(Campus data, AppData app) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -335,44 +438,52 @@ class _Events extends ConsumerState<Events> {
     ],
   );
 
-  List<Widget> summary(AppData data) => [
-    gap(8),
-    const DashedDivider(solid: true),
-    gap(10),
-    Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      runSpacing: 4,
-      children: [
-        InkText(
-          variant == 'after' || data.confirmed.isNotEmpty
-              ? '2 OF 5 DONE'
-              : variant == 'pending' || data.pending.isNotEmpty
-              ? '1 WAITING'
-              : variant == 'two'
-              ? '5 EVENTS'
-              : '${items.length} EVENTS',
-          size: 12,
-        ),
-        InkText(
-          variant == 'after' || data.confirmed.isNotEmpty
-              ? 'EARNED TODAY ....... +20 PTS'
-              : 'SUBTOTAL ....... +${variant == 'pending'
-                    ? 10
-                    : items.length > 5
-                    ? 70
-                    : 30} PTS',
-          size: 12,
-        ),
-      ],
-    ),
-    gap(10),
-    const Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [Barcode(height: 24), Caption('TXN 0040')],
-    ),
-    gap(8),
-    const Caption('*** THANKS FOR SHOWING UP ***', center: true, bold: true),
-  ];
+  List<Widget> summary(AppData data) {
+    final done = items
+        .where(
+          (e) =>
+              e.status == Status.attended ||
+              data.confirmed.contains(e.id) ||
+              variant == 'after' && e.id == live.id,
+        )
+        .length;
+    final open = items
+        .where((e) => e.status == Status.live || e.status == Status.upcoming)
+        .length;
+    final today = sameDay(day, ref.read(nowProvider)());
+    return [
+      gap(8),
+      const DashedDivider(solid: true),
+      gap(10),
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        runSpacing: 4,
+        children: [
+          InkText(
+            variant == 'pending' || data.pending.isNotEmpty
+                ? '1 WAITING'
+                : done > 0
+                ? '$done OF ${items.length} DONE'
+                : '${items.length} EVENT${items.length == 1 ? '' : 'S'}',
+            size: 12,
+          ),
+          InkText(
+            done > 0
+                ? 'EARNED${today ? ' TODAY' : ''} ....... +${done * checkInPoints} PTS'
+                : 'SUBTOTAL ....... +${open * checkInPoints} PTS',
+            size: 12,
+          ),
+        ],
+      ),
+      gap(10),
+      const Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [Barcode(height: 24), Caption('TXN 0040')],
+      ),
+      gap(8),
+      const Caption('*** THANKS FOR SHOWING UP ***', center: true, bold: true),
+    ];
+  }
 }
 
 class EventSkeleton extends StatelessWidget {

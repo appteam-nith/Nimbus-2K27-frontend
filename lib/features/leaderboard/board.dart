@@ -8,7 +8,8 @@ import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/widgets/ui.dart';
-import 'package:nimbus/data/mock/fixtures.dart';
+import 'package:nimbus/data/clock.dart';
+import 'package:nimbus/data/time.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/features/leaderboard/podium.dart';
 import 'package:nimbus/features/leaderboard/row.dart';
@@ -36,11 +37,15 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
   late bool fetching = widget.variant == 'fetch';
   Future<void> next() async {
     final data = ref.read(appDataProvider);
-    final total = (showClubs ? data.clubs : data.ranking).length;
+    final loaded = (showClubs ? data.clubs : data.ranking).length;
+    final total = showClubs ? loaded : data.rankingTotal ?? loaded;
     // Nothing loads while the podium rises: a rebuild would drop frames.
     if (loading || fetching || shown >= total || !animation.isCompleted) return;
     final token = generation;
     setState(() => fetching = true);
+    if (shown + page > loaded) {
+      await ref.read(appDataProvider.notifier).moreStudents();
+    }
     await Future<void>.delayed(Motion.beat);
     if (!mounted || token != generation) return;
     setState(() {
@@ -95,13 +100,13 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final n = context.n;
-    final entries = showClubs
-        ? ref.watch(appDataProvider).clubs
-        : ref.watch(appDataProvider).ranking;
+    final data = ref.watch(appDataProvider);
+    final entries = showClubs ? data.clubs : data.ranking;
+    final updated = clockLabel(data.updatedAt ?? ref.watch(nowProvider)());
     final pinned = !loading && !(showClubs && widget.variant == 'empty');
     return Slip(
       header: [
-        const Caption('ITEMISED BILL · SEM 5', tracking: 1),
+        const Caption('ITEMISED BILL · NIMBUS 2K27', tracking: 1),
         gap(2),
         const FittedBox(
           alignment: Alignment.centerLeft,
@@ -114,10 +119,10 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
           child: Caption(
             widget.variant == 'offline' ||
                     ref.read(campusProvider).network.mode != NetworkMode.online
-                ? 'OFFLINE · SAVED COPY FROM $clock'
+                ? 'OFFLINE · SAVED COPY FROM $updated'
                 : showClubs
-                ? 'Updated $clock'
-                : 'Semester 5 · Updated $clock · Points from event attendance',
+                ? 'Updated $updated'
+                : 'Updated $updated · Points from attendance and event results',
           ),
         ),
         Container(
@@ -269,7 +274,12 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (int i = 3; i < visible; i++)
-          RankRow(entries[i], i + 1, progress, club: showClubs),
+          RankRow(
+            entries[i],
+            showClubs ? i + 1 : rankOf(entries, i),
+            progress,
+            club: showClubs,
+          ),
         if (fetching) ...[
           gap(12),
           const Caption('LOADING MORE ...', center: true, bold: true),
@@ -279,8 +289,17 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
     );
   }
 
+  /// Equal points share a rank, the way the server counts: 1, 1, 3.
+  static int rankOf(List<LeaderEntry> entries, int index) {
+    while (index > 0 && entries[index - 1].points == entries[index].points) {
+      index--;
+    }
+    return index + 1;
+  }
+
   Widget ownRow() {
-    final user = ref.watch(appDataProvider).student;
+    final data = ref.watch(appDataProvider);
+    final user = data.student, next = data.nextRank;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -320,10 +339,12 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
                         widget.variant == 'unranked' || user.rank <= 0
                             ? 'Attend an event to join.'
                             : widget.variant == 'solo'
-                            ? '5 pts to #11 · JOIN A CLUB ›'
+                            ? 'JOIN A CLUB ›'
                             : user.rank == 1
                             ? 'TOP RANK'
-                            : '5 pts to #${user.rank - 1}',
+                            : next == null
+                            ? ''
+                            : '${next.gap} pts to #${next.rank}',
                         bold: true,
                         color: context.n.accent,
                       ),

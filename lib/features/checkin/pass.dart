@@ -5,7 +5,8 @@ import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/widgets/ui.dart';
-import 'package:nimbus/data/mock/fixtures.dart';
+import 'package:nimbus/data/clock.dart';
+import 'package:nimbus/data/time.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:go_router/go_router.dart';
 
@@ -32,7 +33,9 @@ class _Print extends ConsumerState<Pass> {
   @override
   Widget build(BuildContext context) {
     final n = context.n;
-    final user = ref.watch(appDataProvider).student;
+    final data = ref.watch(appDataProvider);
+    final user = data.student, next = data.nextRank;
+    final now = ref.watch(nowProvider)();
     final event = widget.event;
     return Scaffold(
       body: Slip(
@@ -81,7 +84,9 @@ class _Print extends ConsumerState<Pass> {
                   children: [
                     const InkText('Checked in.', size: 16),
                     gap(3),
-                    const Caption('$today · $clock'),
+                    Caption(
+                      '${dayLabel(now)} · ${event.markedAt ?? clockLabel(now)}',
+                    ),
                     Caption(event.venue),
                   ],
                 ),
@@ -122,7 +127,7 @@ class _Print extends ConsumerState<Pass> {
               Expanded(
                 child: StatBlock(
                   'POINTS EARNED',
-                  '+10',
+                  '+$checkInPoints',
                   size: 40,
                   color: n.accent,
                 ),
@@ -136,7 +141,13 @@ class _Print extends ConsumerState<Pass> {
           const DashedDivider(),
           Row(
             children: [
-              Expanded(child: StatBlock('RANK', '#${user.rank}', size: 40)),
+              Expanded(
+                child: StatBlock(
+                  'RANK',
+                  user.rank == 0 ? '–' : '#${user.rank}',
+                  size: 40,
+                ),
+              ),
               Expanded(
                 child: StatBlock('ATTENDED', '${user.attended}', size: 40),
               ),
@@ -148,7 +159,9 @@ class _Print extends ConsumerState<Pass> {
           InkText(
             user.rank == 1
                 ? 'TOP RANK'
-                : 'NEXT RANK #${user.rank - 1} NEEDS 5 MORE POINTS',
+                : next == null
+                ? 'KEEP SHOWING UP'
+                : 'NEXT RANK #${next.rank} NEEDS ${next.gap} MORE POINTS',
             size: 12,
           ),
           gap(12),

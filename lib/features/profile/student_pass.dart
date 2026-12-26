@@ -51,7 +51,12 @@ class StudentPass extends StatelessWidget {
               gap(6),
               Caption(user.course, color: white),
               gap(2),
-              Caption('Roll no. ${user.roll}', color: white),
+              Caption(
+                user.roll.isEmpty
+                    ? 'Roll no. not added'
+                    : 'Roll no. ${user.roll}',
+                color: white,
+              ),
               gap(16),
               DashedDivider(color: white.withValues(alpha: .5)),
               gap(12),
@@ -59,7 +64,7 @@ class StudentPass extends StatelessWidget {
                 children: [
                   for (final stat in [
                     ('POINTS', '${user.points}'),
-                    ('RANK', '#${user.rank}'),
+                    ('RANK', user.rank == 0 ? '–' : '#${user.rank}'),
                     ('ATTENDED', '${user.attended}'),
                   ])
                     Expanded(

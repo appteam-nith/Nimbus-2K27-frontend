@@ -1,13 +1,32 @@
 import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/models/models.dart';
 
+/// The account may not use Nimbus.
+class SignInRejected implements Exception {
+  const SignInRejected(this.email);
+  final String email;
+}
+
+/// The student closed the account chooser.
+class SignInCancelled implements Exception {
+  const SignInCancelled();
+}
+
+/// The event exists on the server, but publishing it failed.
+class SavedAsDraft implements Exception {
+  const SavedAsDraft(this.reason);
+  final String reason;
+}
+
 abstract interface class AuthRepository {
-  /// Returns null when the account is not allowed to sign in.
-  Future<Session?> login(String email);
+  /// Opens the Google account chooser and signs in. Throws [SignInRejected]
+  /// or [SignInCancelled].
+  Future<Session> login();
+  Future<void> logout();
 }
 
 abstract interface class EventsRepository {
-  Future<List<Event>> events(int day);
+  Future<List<Event>> events(DateTime day);
 }
 
 abstract interface class CheckinRepository {
@@ -15,7 +34,8 @@ abstract interface class CheckinRepository {
 }
 
 abstract interface class LeaderboardRepository {
-  Future<List<LeaderEntry>> leaders(bool clubs);
+  /// One page of students or clubs, best first, starting after [offset].
+  Future<List<LeaderEntry>> leaders(bool clubs, {int offset = 0});
 }
 
 abstract interface class ProfileRepository {
@@ -23,31 +43,99 @@ abstract interface class ProfileRepository {
 }
 
 abstract interface class AttendanceRepository {
+  /// Every check-in of the student, newest first.
   Future<List<Attendance>> history();
 }
 
+abstract interface class FeedbackRepository {
+  Future<void> sendFeedback(String eventId, Feedback feedback);
+
+  /// Ended events the student attended and has not rated yet.
+  Future<List<Event>> pendingFeedback();
+}
+
 abstract interface class AdminRepository {
-  /// Everyone who checked in to [eventId].
+  /// Everyone who checked in to [eventId], newest first.
   Future<List<Attendee>> guests(String eventId);
 
-  /// Creates or edits an event. A draft stays hidden from students. Any other
-  /// status publishes it.
-  Future<Event> saveEvent(Event event);
+  /// Creates an event when its id is empty, or edits it. A draft stays hidden
+  /// from students. [Status.live] publishes it. Returns it with its id.
+  /// Throws [SavedAsDraft] when it was created but not published.
+  /// [clubId] is for the app team, which creates events for any club.
+  Future<Event> saveEvent(Event event, {String? clubId});
 
   /// Moves the time check-in closes for a live event to [end], such as
   /// `1:00 PM`.
-  Future<Event> extendEvent(String id, String end);
+  Future<void> extendEvent(Event event, String end);
 
   /// Ends a live event or cancels one that has not started.
-  Future<Event> closeEvent(String id, {required bool cancel});
+  Future<void> closeEvent(String id, {required bool cancel});
+
+  /// The attendee list of [eventId] as a CSV file.
+  Future<String> attendanceCsv(String eventId);
+
+  /// Who won [eventId], best first. Empty until the winners are declared.
+  Future<List<Winner>> winners(String eventId);
+
+  /// Gives the winners their points. [places] holds attendee ids, best place
+  /// first. Everyone in one place is a team and gets the full points of it.
+  /// With [equal] every place gets the same. [replace] takes back the points
+  /// of the winners declared before.
+  Future<void> declareWinners(
+    String eventId,
+    List<List<String>> places, {
+    required bool equal,
+    required bool replace,
+  });
 }
 
-abstract interface class QrRepository {
-  /// The short code printed under the QR for [id] at [now].
-  String currentCode(String id, DateTime now);
+/// What only the app team may do.
+abstract interface class AppTeamRepository {
+  /// One page of accounts by name, starting after [offset].
+  Future<({List<Account> accounts, int total})> accounts({
+    String search = '',
+    Role? role,
+    int offset = 0,
+  });
 
-  /// The text encoded in the QR for [id] at [now].
-  String payload(String id, DateTime now);
+  /// An account with all its points, newest first.
+  Future<({Account account, int points, List<PointsEntry> entries})> account(
+    String id,
+  );
+
+  /// The account has to sign in again after a change. An organizer runs the
+  /// events of the club [clubId].
+  Future<void> setRole(String id, Role role, {String? clubId});
+  Future<void> setActive(String id, bool active);
+
+  /// Takes back the points of one entry. This cannot be undone.
+  Future<void> reversePoints(String entryId);
+
+  /// Clubs in the order of the leaderboard.
+  Future<List<ClubItem>> clubs();
+  Future<void> addClub(String name);
+  Future<void> moveClub(String id, {required bool up});
+  Future<void> removeClub(String id);
+}
+
+/// What the QR screen shows at one moment. [label] is the short code printed
+/// under the QR, when there is one.
+typedef QrFrame = ({
+  String payload,
+  String? label,
+  int secondsLeft,
+  int every,
+  int? count,
+});
+
+abstract interface class QrRepository {
+  /// The code for [id] at [now], or null while the first one loads. The screen
+  /// asks a few times a second, and that keeps the code fresh. Throws
+  /// [StateError] or another exception when there is no valid code to show.
+  QrFrame? frame(String id, DateTime now);
+
+  /// Tries again after a failure.
+  void retry(String id);
 }
 
 abstract interface class BootstrapRepository {

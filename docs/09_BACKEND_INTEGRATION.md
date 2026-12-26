@@ -1,91 +1,74 @@
-# 09 — Backend integration audit
+# 09 — Backend integration
 
-This page answers one question: can the backend team connect to this app, and what is still missing?
+Built with `API_URL`, the app uses the Nimbus backend. Built without it, the app runs on demo data (`lib/data/mock/`).
 
-**Short answer.** The screens, states and models are ready for real data, and every screen now gets its data through
-the repository providers. The mock `Campus` object answers them today. A backend replaces it by overriding the providers.
-A few demo switches still talk to the mock directly, and the list below says which.
+## Build values
 
-## What is ready
+Copy `config.example.json` to `config.json` (git ignores it) and pass it with `--dart-define-from-file=config.json` to
+`flutter run` or `flutter build`. None of these values is a secret. Never put a server secret here: anyone can read
+the values inside an APK.
 
-| Area | State |
+| Value | Where it comes from |
 |---|---|
-| Interfaces | `lib/data/repositories/contracts.dart` has `AuthRepository`, `EventsRepository`, `CheckinRepository`, `LeaderboardRepository`, `ProfileRepository`, `AttendanceRepository`, `AdminRepository` and `QrRepository`. |
-| Providers | `lib/data/repositories/providers.dart` has one provider per interface. The mock `Campus` answers all of them today. |
-| Swapping | Override a provider in `main.dart` with a class that implements the same interface. `test/core/seam_test.dart` does this for events and passes. |
-| Models | `lib/data/models/models.dart` holds plain immutable types: `Event`, `User`, `Club`, `LeaderEntry`, `Attendance`, `Attendee`, `Session`, `Checkin`, `Status`. |
-| Wired through providers | Sign-in, events by day, check-in scan, history, attendee list, save event, end or cancel event, rotating QR code. |
-| App data snapshot | `BootstrapRepository.bootstrap()` returns an `AppData` with the student, both boards, history, managed events, known events and the check-in flags. `appDataProvider` (`lib/data/app_data.dart`) loads it the first time a screen reads it. Call `ref.read(appDataProvider.notifier).refresh()` after any change. Every tab reads this snapshot. |
-| UI states | Loading, empty, offline and failure states exist for every list. A backend only has to throw `StateError` for a failed call, or return an empty list. |
-| Android network | The manifest declares `INTERNET`. Release builds had no network permission before. |
-| Role | The sign-in result (`Session.admin`) sets `isAdminProvider` (`lib/data/session.dart`). The router and the sign-in screen read it to choose the student tabs or the club Desk. |
+| `API_URL` | the backend, with `/api/v1`. `http://10.0.2.2:3000/api/v1` reaches your computer from the Android emulator. Use `https` for every real server: the app sends sign-in tokens to it. |
+| `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_PROJECT_ID` | Firebase console > Project settings > Your apps |
+| `GOOGLE_WEB_CLIENT_ID` | Firebase console > Authentication > Sign-in method > Google > Web SDK configuration |
 
-## What still talks to the mock directly
+## Firebase setup
 
-These are demo switches. A real backend does not need them, and they can be deleted with the mock.
+1. Create a Firebase project. Under Authentication, turn on the **Google** provider.
+2. Add an Android app with the package name `in.ac.nith.nimbus`.
+3. Add the SHA-1 and SHA-256 of **every** key that signs the app: each developer's debug key, the release key, and the Play
+   signing key. Without them Google sign-in fails on that build. `cd android && ./gradlew signingReport` prints them.
+4. Fill in `config.json`. `google-services.json` is not needed.
+5. On the backend set `FIREBASE_PROJECT_ID` to the same project and `ALLOWED_EMAIL_DOMAINS=nith.ac.in`.
+   Without the second one any Google account can sign in.
+6. iOS needs more: an iOS app in Firebase, its `FIREBASE_APP_ID`, and `GIDClientID` with its URL scheme in
+   `ios/Runner/Info.plist`. This has not been done or tested.
 
-| File | What it reads | Why it exists |
+## Roles
+
+| Server role | In the app | Can do |
 |---|---|---|
-| `events/events.dart`, `scanner/capture.dart` | `campus.simulation` | the gallery state with two live events |
-| `scanner/capture.dart` | `campus.outcome`, `campus.allowed` | the camera-free scan result and the camera permission switch |
-| `leaderboard/board.dart`, `history/history.dart`, `admin/code_screen.dart`, `auth/login.dart` | `campus.network` | the offline and failing states from the gallery |
-| `auth/login.dart` | `campus.admin` | the long-press admin shortcut |
+| `STUDENT` | student side | attend, earn points, give feedback |
+| `ORGANIZER` | club side, shown as ORGANISER | create and run the events of their club, declare winners |
+| `ADMIN` | the same club side for every club, shown as ADMIN | also users, roles, blocking, reversing points and the club ranking (`lib/features/team/`) |
 
-Two things are still a real gap. `events/details.dart` takes the `Event` from the route and does not reload it, and the
-profile and history tabs do not page. Paging for history (`olderHistory` in `fixtures.dart`) is a fixture.
+The app team are the admins. The first one is made on the server with `npm run seed:admin`. They make the others in the app.
 
-`lib/dev/` and `test/` may keep using the mock. They are demo and test tools.
+## How it works
 
-## Values that are fixed in the code
-
-A backend cannot change these until they come from data.
-
-| Where | Fixed value | Should come from |
-|---|---|---|
-| `admin/desk.dart`, `admin/shell.dart`, `admin/manage.dart` | `ROBOTICS CLUB` | the signed-in club |
-| `admin/manage.dart` | "The 62 students who already checked in" | the live check-in count |
-| `admin/event_list.dart` | `62 checked in` fallback | the check-in count per event |
-| `leaderboard/board.dart` | `SEM 5`, `Semester 5`, `DRONE CLUB`, `5 pts to #11` | semester, the student's club, the gap to the next rank |
-| `events/details.dart` | `OPENS IN 2H 15M`, `ATTENDED 2:04 PM`, `6 SESSIONS`, `SESSION 5` as today | start time and the check-in timestamp |
-| `events/events.dart` | `2 OF 5 DONE`, `+30 PTS`, `+70 PTS`, `Saved 10:31 AM` | counts and points from the list |
-| `events/event_row.dart` | `CHECKED IN 10:44 AM` | the check-in timestamp |
-| `auth/sign_in.dart` | `CSE · SEM 5`, `NO. 0000` | the profile and a server receipt number |
-| Many receipts | `TXN 0038`, `TXN 0040`, `TXN 0042`, `TXN 0107` | a server transaction id |
-| Many rows | `+10` points | a `points` field on each event |
-| `today`, `clock` in `fixtures.dart` | `Sat 20 Dec`, `10:42 AM` | the device clock and the server time |
-| `events/events.dart` | the day strip `15` to `21` December | the current week |
-
-## Data the backend needs to supply
-
-Field names are suggestions. The app needs these values, and the types come from `models.dart`.
-
-| Model | Fields the screens show |
+| Part | File |
 |---|---|
-| `Session` | email, role (`admin` or student), name, roll number, course, semester, club |
-| `Event` | id, title, venue, club, day, start time, end time, status (`draft`, `upcoming`, `live`, `attended`, `ended`, `cancelled`), points, description, sessions of a series |
-| `Checkin` result | one of `success`, `invalid`, `expired`, `wrongEvent`, `closed`, `already`, `network`, `queued`, plus a timestamp and the new points total |
-| `User` | name, roll, course, points, rank, attended count, clubs with their rank |
-| `LeaderEntry` | name, points (students), or name, rank (clubs) |
-| `Attendance` | date, event name, time, venue |
-| `Attendee` | name, roll, check-in time |
-| Admin counts | checked in per event, events this week |
+| HTTP, tokens, refresh, errors | `lib/data/api/client.dart` |
+| Google and Firebase sign-in | `lib/data/api/auth.dart` |
+| All reads and writes | `lib/data/api/repository.dart` |
+| Rotating QR code | `lib/data/api/qr.dart` |
+| Choice between API and demo data | `lib/data/repositories/providers.dart` |
 
-## Rules the backend must keep
+- Tokens are in secure storage. When the server ends the session, the app goes back to sign-in.
+- The role comes from the server. The long press and double tap on the logo work on demo data only.
+- `StateError` means offline: the screens show their offline design. `ApiException` means the server refused: its message is shown.
+- Every tab reads `appDataProvider`. Call its `refresh()` after a change.
+- A scan is not stored while offline. The code dies after a few seconds, so the student has to scan again.
+- The feedback sheet opens on the Events tab: when the app opens or returns to the front, and within a minute of the end
+  while the student has the tab open.
 
-1. **The role comes from the server.** Do not trust the app for `admin`. The long press on the sign-in logo is a demo shortcut and must be deleted when the real role arrives. It is in `features/auth/sign_in.dart` and `login.dart`.
-2. **QR codes are made on the device today.** `data/mock/display_codes.dart` builds a 30-second code from the event id and the clock, and `decode.dart` checks it on the student phone. Move both to the server. The admin screen should ask for the current code, and `CheckinRepository.scan` should send the scanned payload and return a `Checkin`.
-3. **Check-in must work offline.** The app already shows `queued` and a pending badge, and it expects `CheckinRepository.scan` to return `Checkin.queued` when the phone has no network. A real queue that retries must live behind that call.
-4. **Failures.** A thrown `StateError` shows the offline or failure design. An empty list shows the empty design.
-5. **Session storage.** Only a `signed` flag is stored in `shared_preferences`. Add a secure token store before real sign-in.
-6. **Google sign-in** is a button that simulates the flow. A real Google flow must restrict to `@nith.ac.in`.
+## Test against a real backend
 
-## Platform support
+Fill a development backend with `npm run db:seed`, then run:
 
-| Platform | Result |
-|---|---|
-| Android 7.0 and newer (API 24+) | Supported. Built and installed on a Redmi 12 5G (Android, 90 Hz). Camera permission is declared and optional in the manifest. |
-| iOS 13 and newer | Configured: camera usage text, portrait only, deployment target 13. Not built or run here because it needs a Mac. Run it once on a device before release. |
-| iPad | Portrait only. Layouts are phone layouts. |
-| Small phones (320 px wide) and 130 % text | Covered by `test/core/layout_test.dart`. Short screens switch the receipt to one scrolling page. |
-| Landscape, web, desktop | Not supported. Portrait lock is set in `main.dart`. |
-| Renderer | Android uses Skia (`EnableImpeller` is off in the manifest). Impeller was several times slower on the test phone. |
+```bash
+flutter test test/live --dart-define=API_URL=http://localhost:3000/api/v1 --dart-define=SEED_PASSWORD=<seed password>
+```
+
+It creates events, so never point it at the real server. `flutter test` alone skips it.
+
+## Still open
+
+- The server reads the roll number from the college email (`25bcs024@nith.ac.in`), and the department and year from the roll
+  number. No screen lets a student with another kind of address enter them (`PATCH /profile/me`).
+- The Winners page has no way to say that two places tie. Equal share covers the case where every place ties.
+- The backend has no expected number of students and no event series. Those parts show on demo data only.
+- The `TXN` numbers are decoration.
+- The release build is signed with the debug key.

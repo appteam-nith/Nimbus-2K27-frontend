@@ -2,7 +2,8 @@
 
 Read `docs/BUILD_GUIDE.md` first, then work through `docs/06_TASKS.md` in order.
 
-1. **Frontend only.** Flutter + Dart. No backend, no real Google sign-in, no real network. Use the mock data layer.
+1. **Flutter app only.** The backend has its own repository. Screens read data through `lib/data/repositories/`, and must
+   work both with the API and with the demo data.
 2. **Match Figma exactly** (file key `KsmQBVrtsRocn7JnLFsaLg`). Colours, Courier Prime type, spacing, animations,
    loading, empty and offline states. Figma beats these docs for any visual detail.
 3. **Small commits.** One logical change per commit. Conventional-commit messages. See `docs/07_GIT_RULES.md`.

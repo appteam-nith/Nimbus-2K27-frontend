@@ -1,0 +1,126 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:nimbus/data/api/client.dart';
+import 'package:nimbus/data/api/store.dart';
+
+http.Response answer(int status, Object body) => http.Response(
+  jsonEncode(body),
+  status,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+http.Response good(Json data) => answer(200, {'success': true, 'data': data});
+http.Response refuse(int status, String code) =>
+    answer(status, {'success': false, 'code': code, 'message': 'No: $code'});
+
+Json tokens(int n, {String role = 'student_home'}) => {
+  'accessToken': 'a$n',
+  'refreshToken': 'r$n',
+  'user': {
+    'email': 'a@nith.ac.in',
+    'name': 'Asha',
+    'redirectTo': role,
+    'club': {'id': 'c1', 'name': 'Robotics Club'},
+  },
+};
+
+void main() {
+  late MemoryStore store;
+  setUp(() => store = MemoryStore());
+  ApiClient client(MockClientHandler handler) => ApiClient(
+    Uri.parse('https://api.test/v1'),
+    store: store,
+    client: MockClient(handler),
+  );
+
+  test('calls that expire together renew the token once', () async {
+    int renewals = 0;
+    final api = client((request) async {
+      if (request.url.path.endsWith('/auth/refresh')) {
+        renewals++;
+        expect(jsonDecode(request.body), {'refreshToken': 'r1'});
+        return good(tokens(2));
+      }
+      return request.headers['authorization'] == 'Bearer a2'
+          ? good({'ok': true})
+          : refuse(401, 'ACCESS_TOKEN_EXPIRED');
+    });
+    await api.start(tokens(1));
+    final answers = await Future.wait([
+      for (int i = 0; i < 4; i++) api.get('/x'),
+    ]);
+    expect(answers, everyElement({'ok': true}));
+    expect(renewals, 1);
+    expect(jsonDecode(store.values['session']!)['refreshToken'], 'r2');
+  });
+
+  test('a refused refresh token signs the phone out', () async {
+    final api = client(
+      (request) async => request.url.path.endsWith('/auth/refresh')
+          ? refuse(401, 'INVALID_REFRESH_TOKEN')
+          : refuse(401, 'ACCESS_TOKEN_EXPIRED'),
+    );
+    await api.start(tokens(1));
+    await expectLater(api.get('/x'), throwsA(isA<ApiException>()));
+    expect(api.session.value, isNull);
+    expect(store.values['session'], isNull);
+  });
+
+  test('losing the network while renewing keeps the session', () async {
+    final api = client(
+      (request) async => request.url.path.endsWith('/auth/refresh')
+          ? throw http.ClientException('down')
+          : refuse(401, 'ACCESS_TOKEN_EXPIRED'),
+    );
+    await api.start(tokens(1));
+    await expectLater(api.get('/x'), throwsStateError);
+    expect(api.session.value, isNotNull);
+  });
+
+  test('a renewal that ends after logout does not bring it back', () async {
+    late ApiClient api;
+    api = client((request) async {
+      if (request.url.path.endsWith('/auth/refresh')) {
+        await api.end();
+        return good(tokens(2));
+      }
+      return refuse(401, 'ACCESS_TOKEN_EXPIRED');
+    });
+    await api.start(tokens(1));
+    await expectLater(api.get('/x'), throwsA(isA<ApiException>()));
+    expect(store.values['session'], isNull);
+  });
+
+  test('the session and its role survive a restart', () async {
+    await client(
+      (_) async => good({}),
+    ).start(tokens(1, role: 'admin_dashboard'));
+    final api = client((request) async {
+      expect(request.headers['authorization'], 'Bearer a1');
+      return good({});
+    });
+    await api.restore();
+    expect(api.session.value!.admin, isTrue);
+    expect(api.session.value!.club, 'Robotics Club');
+    await api.get('/x');
+  });
+
+  test('a Wi-Fi login page and a broken server count as offline', () async {
+    final page = client((_) async => http.Response('<html>Log in</html>', 200));
+    await expectLater(page.get('/x'), throwsStateError);
+    final down = client((_) async => http.Response('Bad gateway', 502));
+    await expectLater(down.get('/x'), throwsStateError);
+    final refused = client((_) async => refuse(503, 'NOT_CONFIGURED'));
+    await expectLater(refused.get('/x'), throwsA(isA<ApiException>()));
+  });
+
+  test('the device id stays the same', () async {
+    final api = client((_) async => good({}));
+    final id = await api.deviceId();
+    expect(id, hasLength(32));
+    await api.end();
+    expect(await api.deviceId(), id);
+  });
+}

@@ -1,3 +1,5 @@
+import 'package:nimbus/data/models/models.dart';
+import 'package:nimbus/data/repositories/providers.dart';
 import 'package:nimbus/data/session.dart';
 import 'package:nimbus/data/app_data.dart';
 import 'package:nimbus/core/widgets/confirm.dart';
@@ -43,7 +45,9 @@ class _Profile extends ConsumerState<Profile> {
       return;
     }
     ref.read(isAdminProvider.notifier).set(false);
+    ref.read(isAppTeamProvider.notifier).set(false);
     await ref.read(preferences).setBool('signed', false);
+    await ref.read(authRepositoryProvider).logout();
     if (mounted) {
       context.go('/sign-in');
     }
@@ -53,7 +57,7 @@ class _Profile extends ConsumerState<Profile> {
   Widget build(BuildContext context) {
     final n = context.n;
     final data = ref.watch(appDataProvider);
-    final user = data.student;
+    final user = data.student, next = data.nextRank;
     return Slip(
       square: true,
       minHeight: 910,
@@ -67,7 +71,13 @@ class _Profile extends ConsumerState<Profile> {
         const Caption('NEXT RANK', bold: true, tracking: 1),
         gap(8),
         InkText(
-          user.rank == 1 ? 'TOP RANK' : '5 points to reach #${user.rank - 1}',
+          user.rank == 1
+              ? 'TOP RANK'
+              : user.rank == 0
+              ? 'Attend an event to join.'
+              : next == null
+              ? 'Keep showing up.'
+              : '${next.gap} points to reach #${next.rank}',
         ),
         gap(18),
         const DashedDivider(solid: true),
@@ -75,7 +85,7 @@ class _Profile extends ConsumerState<Profile> {
         const Caption('CLUBS', bold: true, tracking: 1),
         for (final c in user.clubs) ...[
           gap(12),
-          LeaderLine(c.name, '#${c.rank}', n.accent),
+          LeaderLine(c.name, c.rank == 0 ? '' : '#${c.rank}', n.accent),
         ],
         gap(18),
         const DashedDivider(solid: true),
@@ -83,7 +93,11 @@ class _Profile extends ConsumerState<Profile> {
         const Caption('RECENT ATTENDANCE', bold: true, tracking: 1),
         for (final a in data.history.take(3)) ...[
           gap(9),
-          LeaderLine(a.name.replaceAll('Session 3/8', 'S3'), '+10', n.accent),
+          LeaderLine(
+            a.name.replaceAll('Session 3/8', 'S3'),
+            '+$checkInPoints',
+            n.accent,
+          ),
           gap(6),
           const DashedDivider(),
         ],

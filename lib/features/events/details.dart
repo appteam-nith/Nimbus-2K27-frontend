@@ -4,6 +4,7 @@ import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 import 'package:nimbus/data/models/models.dart';
+import 'package:nimbus/data/time.dart';
 
 class Details extends StatelessWidget {
   const Details(
@@ -11,11 +12,26 @@ class Details extends StatelessWidget {
     this.back,
     this.scan, {
     super.key,
+    required this.now,
     this.variant = '',
   });
   final Event event;
   final VoidCallback back, scan;
   final String variant;
+  final DateTime now;
+
+  /// Why the student cannot check in now.
+  String get _closed {
+    if (event.status == Status.cancelled) return 'EVENT CANCELLED';
+    final start = event.start(now);
+    if (event.status == Status.ended || start == null) {
+      return 'CHECK-IN IS CLOSED';
+    }
+    return start.isAfter(now)
+        ? 'OPENS IN ${span(start.difference(now))}'
+        : 'OPENS SOON';
+  }
+
   @override
   Widget build(BuildContext context) {
     final n = context.n;
@@ -104,7 +120,9 @@ class Details extends StatelessWidget {
           gap(10),
           if (event.sessions.isNotEmpty) ...[
             InkText(
-              attended ? 'ATTENDED 5 OF 5 · +50 PTS' : 'ATTENDED 4 OF 4 SO FAR',
+              attended
+                  ? 'ATTENDED 5 OF 5 · +${5 * checkInPoints} PTS'
+                  : 'ATTENDED 4 OF 4 SO FAR',
             ),
             gap(10),
           ],
@@ -143,7 +161,7 @@ class Details extends StatelessWidget {
           ],
           LeaderLine(
             'ATTENDANCE',
-            attended ? '+10 EARNED' : '+10 PTS',
+            attended ? '+$checkInPoints EARNED' : '+$checkInPoints PTS',
             n.accent,
           ),
           gap(14),
@@ -152,7 +170,10 @@ class Details extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 glyph(Mark.tick, n.success, 18),
-                InkText(' ATTENDED 2:04 PM', color: n.success),
+                InkText(
+                  ' ATTENDED${event.markedAt == null ? '' : ' ${event.markedAt}'}',
+                  color: n.success,
+                ),
               ],
             )
           else if (live)
@@ -162,7 +183,7 @@ class Details extends StatelessWidget {
               height: 48,
               alignment: Alignment.center,
               color: n.skeleton,
-              child: const InkText('OPENS IN 2H 15M'),
+              child: InkText(_closed),
             ),
           if (event.sessions.isNotEmpty) ...[
             gap(18),

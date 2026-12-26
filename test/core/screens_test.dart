@@ -96,8 +96,8 @@ void main() {
     await tester.tap(find.text('PROFILE'));
     await tester.pumpAndSettle();
     expect(find.text('STUDENT PASS'), findsOneWidget);
-    await tester.ensureVisible(find.text('See all 38 >'));
-    await tester.tap(find.text('See all 38 >'));
+    await tester.ensureVisible(find.text('See all 25 >'));
+    await tester.tap(find.text('See all 25 >'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();

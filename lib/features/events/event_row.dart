@@ -27,16 +27,20 @@ class EventRow extends StatelessWidget {
     final n = context.n;
     final live = event.status == Status.live;
     final attended = event.status == Status.attended;
+    final open = live || event.status == Status.upcoming;
+    final since = event.markedAt == null ? '' : ' ${event.markedAt}';
     final second = dual && index == 2;
     final color = Palette.stops[dual && index >= 2 ? index - 1 : index % 5];
     final venue = [
       event.venue,
       if (event.club.isNotEmpty) event.club,
       if (attended) 'ATTENDED',
+      if (event.status == Status.ended) 'ENDED',
+      if (event.status == Status.cancelled) 'CANCELLED',
     ].join(' · ');
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: open,
+      onTap: this.open,
       child: Stack(
         children: [
           Positioned(
@@ -141,9 +145,9 @@ class EventRow extends StatelessWidget {
                                   gap(2),
                                   Caption(
                                     checked
-                                        ? 'CHECKED IN 10:44 AM · +10 PTS'
+                                        ? 'CHECKED IN$since · +$checkInPoints PTS'
                                         : pending
-                                        ? 'CHECK-IN SAVED 10:44 AM'
+                                        ? 'CHECK-IN SAVED'
                                         : 'Open until ${event.end}',
                                     color: n.ink,
                                     bold: true,
@@ -183,7 +187,8 @@ class EventRow extends StatelessWidget {
                         Row(
                           children: [
                             Expanded(child: InkText(event.title)),
-                            if (!attended) InkText('+10', color: n.accent),
+                            if (open)
+                              InkText('+$checkInPoints', color: n.accent),
                           ],
                         ),
                         gap(4),

@@ -13,7 +13,7 @@ import 'components_test.dart' show loadFonts;
 class _Backend implements EventsRepository {
   int calls = 0;
   @override
-  Future<List<Event>> events(int day) async {
+  Future<List<Event>> events(DateTime day) async {
     calls++;
     return const [Event('b1', 'Served By Backend', '9:00 AM', 'Hall 7')];
   }

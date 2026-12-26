@@ -7,12 +7,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nimbus/data/app_data.dart';
 import 'package:nimbus/data/repositories/providers.dart';
-import 'package:nimbus/data/mock/fixtures.dart';
+import 'package:nimbus/data/api/config.dart';
+import 'package:nimbus/data/clock.dart';
+import 'package:nimbus/data/mock/fixtures.dart' show live, schedule;
+import 'package:nimbus/data/repositories/contracts.dart';
+import 'package:nimbus/data/session.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/features/admin/desk.dart';
 import 'package:nimbus/features/admin/event_time.dart';
 import 'package:nimbus/features/admin/shell.dart';
-import 'package:nimbus/core/paint/icons.dart';
+import 'package:nimbus/features/team/pick_club.dart';
 import 'package:nimbus/core/widgets/confirm.dart';
 import 'package:nimbus/core/widgets/input.dart';
 
@@ -25,17 +29,27 @@ class EventForm extends ConsumerStatefulWidget {
 }
 
 class _EventForm extends ConsumerState<EventForm> {
-  late final source = widget.edit ?? live;
+  late final demo = ref.read(apiProvider) == null;
+
+  /// The demo opens a new event filled in. A real one starts empty.
+  late final source = widget.edit ?? (demo ? live : null);
   late final values = [
-    source.title,
-    source.venue,
-    source.day,
-    widget.edit != null
-        ? "${source.time} – ${source.end}"
-        : "${source.time.split(' ').first} – ${source.end.split(' ').first}",
+    source?.title ?? '',
+    source?.venue ?? '',
+    source?.day ?? dayLabel(ref.read(nowProvider)()),
+    source == null
+        ? ''
+        : widget.edit != null
+        ? "${source!.time} – ${source!.end}"
+        : "${source!.time.split(' ').first} – ${source!.end.split(' ').first}",
   ].map((s) => TextEditingController(text: s)).toList();
+  late DateTime date =
+      source?.start(ref.read(nowProvider)()) ?? ref.read(nowProvider)();
+  late Tier tier = source?.tier ?? Tier.standard;
+  bool saving = false;
   @override
   void dispose() {
+    clubName.dispose();
     for (final c in values) {
       c.dispose();
     }
@@ -46,6 +60,7 @@ class _EventForm extends ConsumerState<EventForm> {
   Event? get edit => widget.edit;
 
   Future<void> save(Status status) async {
+    if (saving) return;
     final strings = values.map((v) => v.text.trim()).toList();
     for (int i = 0; i < strings.length; i++) {
       if (strings[i].isEmpty) {
@@ -54,6 +69,10 @@ class _EventForm extends ConsumerState<EventForm> {
         ).showSnackBar(const SnackBar(content: Text('Fill all four fields.')));
         return;
       }
+    }
+    if (pickingClub && owner == null) {
+      snack('Choose the club that runs it.');
+      return;
     }
     final times = strings.last
         .split(RegExp('[–-]'))
@@ -72,22 +91,41 @@ class _EventForm extends ConsumerState<EventForm> {
       return;
     }
     final event = Event(
-      widget.edit?.id ?? 'club-${DateTime.now().microsecondsSinceEpoch}',
+      edit?.id ?? '',
       strings.first,
       start,
       strings[1],
       day: strings[2],
-      club: club,
+      club: edit?.club ?? owner?.name ?? ref.read(clubProvider),
       end: end,
       description: edit?.description ?? '',
       sessions: edit?.sessions ?? const [],
       status: status,
+      startsAt: demo ? null : at(date, clockMinutes(start)!),
+      endsAt: demo ? null : at(date, clockMinutes(end)!),
+      count: edit?.count ?? 0,
+      tier: tier,
     );
-    await ref.read(adminRepositoryProvider).saveEvent(event);
+    late Event saved;
+    setState(() => saving = true);
+    try {
+      final done = await attempt(
+        context,
+        () async => saved = await ref
+            .read(adminRepositoryProvider)
+            .saveEvent(event, clubId: owner?.id),
+      );
+      if (!done) return;
+    } on SavedAsDraft catch (e) {
+      snack('Saved as a draft, not published. ${e.reason}');
+      status = Status.draft;
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
     await ref.read(appDataProvider.notifier).refresh();
     if (!mounted) return;
     if (status == Status.live) {
-      context.go('${manage(event)}/published');
+      context.go('${manage(saved)}/published');
       return;
     }
     if (edit != null) snack('Changes saved.');
@@ -104,7 +142,11 @@ class _EventForm extends ConsumerState<EventForm> {
       caption: 'CONFIRM · ${e.title.toUpperCase()}',
     );
     if (!ok || !mounted) return;
-    await ref.read(adminRepositoryProvider).closeEvent(e.id, cancel: true);
+    final done = await attempt(
+      context,
+      () => ref.read(adminRepositoryProvider).closeEvent(e.id, cancel: true),
+    );
+    if (!done) return;
     await ref.read(appDataProvider.notifier).refresh();
     if (mounted) context.go('/admin/events?state=past');
   }
@@ -143,7 +185,7 @@ class _EventForm extends ConsumerState<EventForm> {
   Future<String?> pickDate() async {
     final now = DateTime.now();
     final first = DateTime(now.year, now.month, now.day);
-    final current = parseDay(values[2].text, now.year) ?? first;
+    final current = DateTime(date.year, date.month, date.day);
     final picked = await showDatePicker(
       context: context,
       initialDate: current.isBefore(first) ? first : current,
@@ -152,7 +194,9 @@ class _EventForm extends ConsumerState<EventForm> {
       helpText: 'EVENT DATE',
       builder: pickerTheme,
     );
-    return picked == null ? null : dayLabel(picked);
+    if (picked == null) return null;
+    date = picked;
+    return dayLabel(picked);
   }
 
   Future<String?> pickTimes() async {
@@ -183,6 +227,34 @@ class _EventForm extends ConsumerState<EventForm> {
     return '$startText – $endText';
   }
 
+  /// Places the club can pick. Typing another one works too.
+  late final venues = {
+    if (demo)
+      for (final e in schedule) e.venue
+    else ...[
+      for (final e in ref.read(appDataProvider).managed) e.venue,
+      for (final e in ref.read(appDataProvider).events) e.venue,
+    ],
+  }.where((venue) => venue.isNotEmpty).toList();
+
+  /// Small, standard or flagship: how many points the winners share.
+  Widget tiers() => Segments(
+    [for (final value in Tier.values) value.name.toUpperCase()],
+    tier.index,
+    (i) => setState(() => tier = Tier.values[i]),
+    size: 12,
+  );
+
+  /// The app team creates events for any club, so it has to say which one.
+  late final bool pickingClub = edit == null && ref.read(isAppTeamProvider);
+  final clubName = TextEditingController();
+  ClubItem? owner;
+  Future<String?> chooseClub() async {
+    final club = await pickClub(context, ref);
+    if (club != null) owner = club;
+    return club?.name;
+  }
+
   Widget field(int i) => InputField(
     const ['EVENT TITLE', 'VENUE', 'DATE', 'TIME'][i],
     values[i],
@@ -198,44 +270,72 @@ class _EventForm extends ConsumerState<EventForm> {
         : i == 3
         ? glyph(Mark.clock, context.n.ink, 17)
         : null,
-    options: {for (final e in schedule) e.venue}.toList(),
+    options: venues,
   );
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Slip(
-      backInset: 10,
-      minHeight: 560,
-      children: [
-        BackLink(() => back(context), inset: 10),
-        InkText(edit == null ? 'NEW EVENT' : 'EDIT EVENT', size: 36),
-        gap(4),
-        Row(
-          children: [
-            Expanded(
-              child: Caption(
-                edit == null
-                    ? '$club · it goes live when you publish'
-                    : edit!.status == Status.draft
-                    ? '$club · not published yet'
-                    : '$club · students can see it',
+  Widget build(BuildContext context) {
+    final club = pickingClub
+        ? 'App team'
+        : edit?.club.isNotEmpty ?? false
+        ? edit!.club
+        : ref.watch(clubProvider);
+    return Scaffold(
+      body: Slip(
+        backInset: 10,
+        minHeight: 560,
+        children: [
+          BackLink(() => back(context), inset: 10),
+          InkText(edit == null ? 'NEW EVENT' : 'EDIT EVENT', size: 36),
+          gap(4),
+          Row(
+            children: [
+              Expanded(
+                child: Caption(
+                  edit == null
+                      ? '$club · it goes live when you publish'
+                      : edit!.status == Status.draft
+                      ? '$club · not published yet'
+                      : '$club · students can see it',
+                ),
+              ),
+              if (edit != null) EventStatus(edit!),
+            ],
+          ),
+          gap(12),
+          if (pickingClub) ...[
+            InputField(
+              'CLUB',
+              clubName,
+              picker: chooseClub,
+              pickerIcon: RotatedBox(
+                quarterTurns: 1,
+                child: glyph(Mark.next, context.n.ink, 17),
               ),
             ),
-            if (edit != null) EventStatus(edit!),
+            gap(8),
           ],
-        ),
-        gap(12),
-        field(0),
-        gap(8),
-        field(1),
-        gap(8),
-        field(2),
-        gap(8),
-        field(3),
-        gap(8),
-        LeaderLine('POINTS PER CHECK-IN', '+10 FIXED', context.n.accent, 12),
-        gap(36),
-        ...actions(),
-      ],
-    ),
-  );
+          field(0),
+          gap(8),
+          field(1),
+          gap(8),
+          field(2),
+          gap(8),
+          field(3),
+          gap(8),
+          LeaderLine(
+            'POINTS PER CHECK-IN',
+            '+$checkInPoints FIXED',
+            context.n.accent,
+            12,
+          ),
+          gap(10),
+          tiers(),
+          gap(8),
+          LeaderLine('WINNERS SHARE', '${tier.pool} PTS', context.n.accent, 12),
+          gap(24),
+          ...actions(),
+        ],
+      ),
+    );
+  }
 }

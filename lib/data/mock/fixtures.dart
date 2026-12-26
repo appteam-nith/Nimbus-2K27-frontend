@@ -1,18 +1,18 @@
 import 'package:nimbus/data/models/models.dart';
+import 'package:nimbus/data/time.dart';
 
 const user = (
   name: 'Aarav Sharma',
   roll: '22BCS045',
   course: 'B.Tech CSE · 5th semester',
-  points: 380,
+  points: 375,
   rank: 12,
-  attended: 38,
+  attended: 25,
   clubs: [(name: 'Drone Club', rank: 9), (name: 'Programming Club', rank: 2)],
 );
 const collegeEmail = 'aarav@nith.ac.in',
     personalEmail = 'aarav.personal@gmail.com',
     club = 'Robotics Club',
-    today = 'Sat 20 Dec',
     clock = '10:42 AM',
     venue = 'Main Ground';
 const live = Event(
@@ -22,6 +22,16 @@ const live = Event(
   venue,
   club: club,
   status: Status.live,
+  count: 62,
+  expected: 80,
+);
+const demoSession = (
+  email: collegeEmail,
+  name: 'Aarav Sharma',
+  admin: false,
+  appTeam: false,
+  club: club,
+  clubId: null,
 );
 const schedule = [
   Event(
@@ -62,43 +72,49 @@ const schedule = [
   Event('quiz', 'Quiz Finals', '7:00 PM', 'Seminar Hall'),
   Event('movie', 'Movie Under Stars', '8:00 PM', 'Sports Ground'),
 ];
-const historyItems = [
+final historyItems = <Attendance>[
   (
-    day: 'SAT 20 DEC',
+    at: DateTime(2025, 12, 20, 10, 42),
     name: 'Project Showcase',
-    time: '10:42 AM',
     venue: 'Main Ground',
   ),
   (
-    day: 'SAT 20 DEC',
+    at: DateTime(2025, 12, 20, 9),
     name: 'Inauguration Ceremony',
-    time: '9:00 AM',
     venue: 'Main Auditorium',
   ),
   (
-    day: 'FRI 19 DEC',
+    at: DateTime(2025, 12, 19, 17),
     name: 'Intro to Rust · Session 3/8',
-    time: '5:00 PM',
     venue: 'CS Block Lab 1',
   ),
   (
-    day: 'THU 18 DEC',
+    at: DateTime(2025, 12, 18, 16),
     name: 'Alumni Guest Talk',
-    time: '4:00 PM',
     venue: 'Seminar Hall',
   ),
   (
-    day: 'WED 17 DEC',
+    at: DateTime(2025, 12, 17, 15),
     name: 'Drone Building · Session 4/6',
-    time: '3:00 PM',
     venue: 'Sports Ground',
   ),
   (
-    day: 'TUE 16 DEC',
+    at: DateTime(2025, 12, 16, 14),
     name: 'Circuit Basics Workshop',
-    time: '2:00 PM',
     venue: 'EC Block Hall 1',
   ),
+];
+
+/// September to November. With [historyItems] they make the 25 check-ins of
+/// [user].
+final olderHistory = <Attendance>[
+  for (final (month, rows) in [(11, 7), (10, 6), (9, 6)])
+    for (int i = 0; i < rows; i++)
+      (
+        at: at(DateTime(2025, month, 24 - i), clockMinutes(schedule[i].time)!),
+        name: schedule[i].title,
+        venue: schedule[i].venue,
+      ),
 ];
 const students = [
   (name: 'Meera K.', points: 560),
@@ -112,7 +128,7 @@ const students = [
   (name: 'Neha G.', points: 412),
   (name: 'Yash L.', points: 401),
   (name: 'Tara V.', points: 390),
-  (name: 'Aarav Sharma', points: 380),
+  (name: 'Aarav Sharma', points: 375),
 ];
 const clubs = [
   'Robotics Club',
@@ -127,27 +143,14 @@ const clubs = [
   'Quiz Club',
 ];
 const checkedIn = [
-  (name: 'Aarav Sharma', roll: '22BCS045', time: '10:44 AM'),
-  (name: 'Meera K.', roll: '22BEC012', time: '10:44 AM'),
-  (name: 'Rohan T.', roll: '23BCS101', time: '10:43 AM'),
-  (name: 'Ishita B.', roll: '22BME077', time: '10:43 AM'),
-  (name: 'Kabir S.', roll: '23BEE020', time: '10:42 AM'),
-  (name: 'Ananya R.', roll: '22BCS118', time: '10:41 AM'),
-  (name: 'Dev P.', roll: '22BEC064', time: '10:40 AM'),
+  (id: '22BCS045', name: 'Aarav Sharma', roll: '22BCS045', time: '10:44 AM'),
+  (id: '22BEC012', name: 'Meera K.', roll: '22BEC012', time: '10:44 AM'),
+  (id: '23BCS101', name: 'Rohan T.', roll: '23BCS101', time: '10:43 AM'),
+  (id: '22BME077', name: 'Ishita B.', roll: '22BME077', time: '10:43 AM'),
+  (id: '23BEE020', name: 'Kabir S.', roll: '23BEE020', time: '10:42 AM'),
+  (id: '22BCS118', name: 'Ananya R.', roll: '22BCS118', time: '10:41 AM'),
+  (id: '22BEC064', name: 'Dev P.', roll: '22BEC064', time: '10:40 AM'),
 ];
-List<Attendance> olderHistory(int offset) {
-  final month = const ['DEC', 'NOV', 'OCT', 'SEP'][offset];
-  return [
-    for (int j = 0; j < schedule.length; j++)
-      (
-        day: '${24 - j} $month',
-        name: schedule[j].title,
-        time: schedule[j].time,
-        venue: schedule[j].venue,
-      ),
-  ];
-}
-
 const planned = [
   Event(
     'solder',
@@ -173,6 +176,7 @@ const past = [
     'Inauguration Ceremony',
     '9:00 AM',
     'Main Auditorium',
+    count: 118,
     status: Status.ended,
   ),
   Event(
@@ -181,6 +185,7 @@ const past = [
     '5:00 PM',
     'EC Lab',
     day: 'Fri 19 Dec',
+    count: 54,
     status: Status.ended,
   ),
   Event(
@@ -189,6 +194,7 @@ const past = [
     '3:00 PM',
     'EC Lab',
     day: 'Thu 18 Dec',
+    count: 41,
     status: Status.ended,
   ),
   Event(
@@ -197,6 +203,7 @@ const past = [
     '2:00 PM',
     'EC Lab',
     day: 'Tue 16 Dec',
+    count: 47,
     status: Status.ended,
   ),
   Event(
@@ -205,29 +212,24 @@ const past = [
     '6:00 PM',
     'Seminar Hall',
     day: 'Mon 15 Dec',
+    count: 96,
     status: Status.cancelled,
   ),
 ];
-const headcounts = {
-  'opening': 118,
-  'intro': 54,
-  'line': 41,
-  'sensor': 47,
-  'meet': 96,
-};
 
 /// Additional local rows for mock pagination and roll number search.
 final guestList = <Attendee>[
   ...checkedIn,
   for (int i = checkedIn.length; i < 62; i++)
     (
+      id: 'guest-$i',
       name: students[i % students.length].name,
       roll: "23BCS${(120 + i).toString().padLeft(3, '0')}",
       time: "10:${(40 - i ~/ 6).toString().padLeft(2, '0')} AM",
     ),
 ];
 const nextStudents = [
-  (name: 'Aditi S.', points: 375),
+  (name: 'Aditi S.', points: 372),
   (name: 'Aman D.', points: 365),
   (name: 'Kritika R.', points: 350),
   (name: 'Nitin A.', points: 340),

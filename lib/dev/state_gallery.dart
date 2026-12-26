@@ -72,6 +72,10 @@ const previews = <String, String>{
   "5607 · Admin · Events · past · load more": "/admin/events?state=past",
   "5670 · Admin · Events · empty": "/admin/events?state=empty",
   "5711 · Admin · Events · loading": "/admin/events?state=loading",
+  "Admin · Winners": "/admin/events/opening/winners",
+  "App team · Users": "/admin/team/users",
+  "App team · User": "/admin/team/users/account-1",
+  "App team · Club ranking": "/admin/team/clubs",
   "5770 · Admin · New event": "/admin/events/new?state=idle",
   "5815 · Admin · Event published": "/admin/events/showcase/published",
   "5857 · Admin · Event · manage live": "/admin/events/showcase",
@@ -152,9 +156,14 @@ class _Gallery extends ConsumerState<StateGallery> {
             ),
           ),
           SwitchListTile(
-            title: const Text('Club admin'),
+            title: const Text('Club organizer'),
             value: ref.watch(isAdminProvider),
             onChanged: (v) => ref.read(isAdminProvider.notifier).set(v),
+          ),
+          SwitchListTile(
+            title: const Text('App team'),
+            value: ref.watch(isAppTeamProvider),
+            onChanged: (v) => ref.read(isAppTeamProvider.notifier).set(v),
           ),
           ListTile(
             title: const Text('Open app'),
@@ -174,6 +183,9 @@ class _Gallery extends ConsumerState<StateGallery> {
                 ref
                     .read(isAdminProvider.notifier)
                     .set(item.value.startsWith('/admin'));
+                ref
+                    .read(isAppTeamProvider.notifier)
+                    .set(item.value.startsWith('/admin/team'));
                 await ref.read(preferences).setBool('signed', true);
                 if (context.mounted) {
                   await context.push(item.value);

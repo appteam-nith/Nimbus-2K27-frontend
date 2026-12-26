@@ -1,5 +1,8 @@
 # 10 — Frontend to-do list for backend integration
 
+> The integration is in place. [09_BACKEND_INTEGRATION.md](09_BACKEND_INTEGRATION.md) has the current state. This list is
+> kept for history.
+
 This is the full list of work on the app side when the backend is ready. Do it top to bottom. Each step says which file to
 touch and how to know it is done. Read [09_BACKEND_INTEGRATION.md](09_BACKEND_INTEGRATION.md) first for the background.
 

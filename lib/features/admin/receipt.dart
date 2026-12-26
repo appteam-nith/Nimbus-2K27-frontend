@@ -7,6 +7,7 @@ import 'package:nimbus/core/widgets/ui.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:nimbus/data/models/models.dart';
+import 'package:nimbus/data/time.dart';
 import 'package:nimbus/features/admin/shell.dart';
 
 class EventReceipt extends StatelessWidget {
@@ -16,21 +17,25 @@ class EventReceipt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final path = manage(event);
+    final from = event.startsAt, to = event.endsAt;
+    final duration = from != null && to != null
+        ? span(to.difference(from))
+        : timeLeft(event.time, event.end);
     final rows = ended
         ? [
             ('EVENT', event.title),
-            ('CHECK-INS', '64'),
-            ('DURATION', '2H 00M'),
-            ('POINTS ISSUED', '640'),
-            ('QR CODES SHOWN', '240'),
-            ('ENDED', '${event.end} BY AS'),
+            ('CHECK-INS', '${event.count}'),
+            if (duration != null) ('DURATION', duration),
+            ('POINTS ISSUED', '${event.count * checkInPoints}'),
+            ('ENDED', event.end),
           ]
         : [
             ('TITLE', event.title),
             ('WHEN', '${event.day.toUpperCase()} · ${event.time}'),
             ('WHERE', event.venue.toUpperCase()),
-            ('CHECK-IN OPENS', '10:15 AM'),
-            ('POINTS', '+10'),
+            ('CHECK-IN OPENS', event.time),
+            ('POINTS', '+$checkInPoints'),
+            ('WINNER POOL', '${event.tier.pool} PTS'),
           ];
     return Scaffold(
       body: Slip(
@@ -60,13 +65,21 @@ class EventReceipt extends StatelessWidget {
             () => context.push(ended ? '$path/attendees' : '$path/qr'),
             height: 48,
           ),
+          if (ended) ...[
+            gap(10),
+            SecondaryButton(
+              'DECLARE WINNERS',
+              () => context.push('$path/winners'),
+              height: 48,
+            ),
+          ],
           gap(10),
           SecondaryButton(
             'BACK TO DESK',
             () => context.go('/admin/desk'),
             height: 48,
           ),
-          gap(114),
+          gap(ended ? 56 : 114),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [

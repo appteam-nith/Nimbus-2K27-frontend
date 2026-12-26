@@ -1,4 +1,6 @@
 import 'package:nimbus/data/mock/network.dart';
+import 'package:nimbus/data/api/client.dart';
+import 'package:nimbus/data/repositories/contracts.dart';
 import 'package:nimbus/data/repositories/providers.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -29,6 +31,27 @@ class _CodeScreen extends ConsumerState<CodeScreen> {
   Timer? timer;
   late DateTime now = ref.read(displayClock)();
   bool refreshing = false;
+  QrFrame? frame;
+
+  /// Why there is no valid code to show.
+  String? problem;
+
+  /// Asks for the current code. Returns whether it is a different one.
+  bool read() {
+    final before = frame?.payload;
+    try {
+      frame = ref.read(qrRepositoryProvider).frame(widget.event.id, now);
+      problem = null;
+    } on StateError {
+      frame = null;
+      problem = '';
+    } on ApiException catch (e) {
+      frame = null;
+      problem = e.message;
+    }
+    return before != null && frame != null && before != frame!.payload;
+  }
+
   Timer? reveal;
   String? rendered;
   Widget? qr;
@@ -57,6 +80,7 @@ class _CodeScreen extends ConsumerState<CodeScreen> {
   @override
   void initState() {
     super.initState();
+    read();
     start();
   }
 
@@ -66,10 +90,9 @@ class _CodeScreen extends ConsumerState<CodeScreen> {
     refreshing = false;
     if (!['', 'projector'].contains(widget.variant)) return;
     timer = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      final next = ref.read(displayClock)();
-      final change =
-          next.millisecondsSinceEpoch ~/ 30000 !=
-          now.millisecondsSinceEpoch ~/ 30000;
+      final shown = (frame, problem);
+      now = ref.read(displayClock)();
+      final change = read();
       if (change) {
         reveal?.cancel();
         refreshing = true;
@@ -79,9 +102,7 @@ class _CodeScreen extends ConsumerState<CodeScreen> {
           }
         });
       }
-      if (change || next.second != now.second) {
-        setState(() => now = next);
-      }
+      if (shown != (frame, problem)) setState(() {});
     });
   }
 
@@ -90,6 +111,7 @@ class _CodeScreen extends ConsumerState<CodeScreen> {
     super.didUpdateWidget(oldWidget);
     if (widget.variant != oldWidget.variant) {
       now = ref.read(displayClock)();
+      read();
       start();
     }
   }
@@ -105,20 +127,25 @@ class _CodeScreen extends ConsumerState<CodeScreen> {
   Widget build(BuildContext context) {
     final n = context.n;
     final e = widget.event;
-    final codes = ref.read(qrRepositoryProvider);
+    final frame = this.frame;
+    final count = frame?.count ?? e.count;
+    final every = frame?.every ?? 30;
     final state = widget.variant;
     final path = manage(e);
     final network = ref.read(campusProvider).network;
-    final offline = state == 'offline' || network.mode != NetworkMode.online;
+    final offline =
+        state == 'offline' ||
+        network.mode != NetworkMode.online ||
+        problem != null;
     final projector = state == 'projector' && !offline;
-    final wait = state == 'refreshing' || refreshing;
+    final wait = state == 'refreshing' || refreshing || frame == null;
     final seconds = wait
         ? 0
         : state == 'expiring'
         ? 4
         : state == 'fresh'
         ? 24
-        : 30 - now.second % 30;
+        : frame.secondsLeft;
     final clockText = "0:${seconds.toString().padLeft(2, '0')}";
     final color = seconds <= 5 ? n.danger : n.accent;
     final code = wait
@@ -127,8 +154,8 @@ class _CodeScreen extends ConsumerState<CodeScreen> {
         ? '7F3A-29'
         : state == 'fresh'
         ? '7F3A-17'
-        : codes.currentCode(e.id, now);
-    final payload = codes.payload(e.id, now);
+        : frame.label;
+    final payload = frame?.payload ?? '';
     void close() => context.go(path);
     return Scaffold(
       backgroundColor: n.dark ? Palette.codeBackdrop : n.bg,
@@ -228,24 +255,31 @@ class _CodeScreen extends ConsumerState<CodeScreen> {
               Center(
                 child: SizedBox(
                   width: 246,
-                  child: Meter(seconds / 30, height: 8, color: n.accent),
+                  child: Meter(seconds / every, height: 8, color: n.accent),
                 ),
               ),
             ] else ...[
-              InkText('CODE $code', center: true),
+              InkText(
+                code == null ? 'SCAN WITH NIMBUS' : 'CODE $code',
+                center: true,
+              ),
               gap(12),
               if (offline) ...[
                 gap(12),
                 const InkText('CODE STOPPED', size: 28, center: true),
                 gap(14),
-                const InkText(
-                  'Reconnect to keep check-in running. Students cannot scan until a new code is made.',
+                InkText(
+                  problem == null || problem!.isEmpty
+                      ? 'Reconnect to keep check-in running. Students cannot scan until a new code is made.'
+                      : '$problem. Students cannot scan until there is a new code.',
                   bold: false,
                   center: true,
                 ),
                 gap(138),
                 PrimaryButton('TRY AGAIN', () {
                   network.mode = NetworkMode.online;
+                  ref.read(qrRepositoryProvider).retry(e.id);
+                  problem = null;
                   context.go('$path/qr');
                 }),
               ] else ...[
@@ -261,25 +295,25 @@ class _CodeScreen extends ConsumerState<CodeScreen> {
                 Center(
                   child: SizedBox(
                     width: 243,
-                    child: Meter(seconds / 30, height: 8, color: color),
+                    child: Meter(seconds / every, height: 8, color: color),
                   ),
                 ),
                 gap(24),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      InkText('62 CHECKED IN'),
-                      Caption('80 EXPECTED'),
+                      InkText('$count CHECKED IN'),
+                      if (e.expected != null) Caption('${e.expected} EXPECTED'),
                     ],
                   ),
                 ),
                 gap(12),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Caption(
-                    'Code changes every 30 seconds. Screenshots stop working.',
+                    'Code changes every $every seconds. Screenshots stop working.',
                   ),
                 ),
                 gap(78),

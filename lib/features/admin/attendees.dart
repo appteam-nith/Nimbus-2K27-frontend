@@ -6,7 +6,10 @@ import 'package:nimbus/core/widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nimbus/data/repositories/providers.dart';
+import 'package:nimbus/data/api/client.dart';
+import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/mock/fixtures.dart';
+import 'package:nimbus/data/share.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/features/admin/shell.dart';
 import 'package:nimbus/core/widgets/input.dart';
@@ -29,7 +32,9 @@ class _Attendees extends ConsumerState<Attendees> {
   late bool loading =
       widget.variant.isEmpty || widget.variant.startsWith('loading');
   late bool fetching = widget.variant == 'fetch';
-  late List<Attendee> records = widget.variant == 'empty' ? [] : guestList;
+  late List<Attendee> records =
+      widget.variant.isEmpty || widget.variant == 'empty' ? [] : guestList;
+  String? problem;
   @override
   void initState() {
     super.initState();
@@ -39,10 +44,13 @@ class _Attendees extends ConsumerState<Attendees> {
   }
 
   Future<void> load() async {
+    problem = null;
     try {
       records = await ref.read(adminRepositoryProvider).guests(widget.event.id);
-    } on StateError {
-      records = guestList;
+    } on StateError catch (e) {
+      problem = failure(e);
+    } on ApiException catch (e) {
+      problem = failure(e);
     }
     if (mounted) {
       setState(() => loading = false);
@@ -58,12 +66,25 @@ class _Attendees extends ConsumerState<Attendees> {
   bool exporting = false;
   Future<void> export() async {
     setState(() => exporting = true);
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    final demo = ref.read(apiProvider) == null;
+    final done = await attempt(context, () async {
+      final csv = await ref
+          .read(adminRepositoryProvider)
+          .attendanceCsv(widget.event.id);
+      if (demo) return;
+      final name = widget.event.title.toLowerCase().replaceAll(
+        RegExp('[^a-z0-9]+'),
+        '-',
+      );
+      await ref.read(shareFileProvider)('attendance-$name.csv', csv);
+    });
     if (!mounted) return;
     setState(() => exporting = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('CSV preview ready')));
+    if (done && demo) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('CSV preview ready')));
+    }
   }
 
   List<Attendee> get results {
@@ -120,6 +141,15 @@ class _Attendees extends ConsumerState<Attendees> {
             height: 44,
             color: n.ink,
           ),
+          if (e.status == Status.ended) ...[
+            gap(8),
+            SecondaryButton(
+              'WINNERS',
+              () => context.push('${manage(e)}/winners'),
+              height: 44,
+              color: n.ink,
+            ),
+          ],
           gap(6),
         ],
       ],
@@ -160,7 +190,12 @@ class _Attendees extends ConsumerState<Attendees> {
               ],
             ),
           )
-        else if (records.isEmpty) ...[
+        else if (problem case final text?) ...[
+          Problem(text, () {
+            setState(() => loading = true);
+            load();
+          }),
+        ] else if (records.isEmpty) ...[
           gap(65),
           const BlankReceipt(
             'NO CHECK-INS\nYET.',
@@ -178,7 +213,7 @@ class _Attendees extends ConsumerState<Attendees> {
               constraints: const BoxConstraints(minHeight: 53),
               child: Row(
                 children: [
-                  Avatar(attendee.name[0]),
+                  Avatar(attendee.name.characters.firstOrNull ?? '?'),
                   space(10),
                   Expanded(
                     child: Column(

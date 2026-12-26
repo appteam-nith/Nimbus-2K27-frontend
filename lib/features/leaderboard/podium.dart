@@ -26,7 +26,13 @@ class Podium extends StatelessWidget {
           if (rank != 2) space(7),
           Expanded(
             child: rank <= entries.length
-                ? PodiumBar(entries[rank - 1], rank, progress, clubs)
+                ? PodiumBar(
+                    entries[rank - 1],
+                    rank,
+                    progress,
+                    clubs,
+                    top: entries.first.points,
+                  )
                 : const SizedBox.shrink(),
           ),
         ],
@@ -42,16 +48,22 @@ class PodiumBar extends StatelessWidget {
     this.progress,
     this.clubs, {
     super.key,
+    required this.top,
   });
   final LeaderEntry entry;
   final int rank;
   final Animation<double> progress;
   final bool clubs;
+
+  /// Points of the leader, who gets the tallest bar.
+  final int top;
   @override
   Widget build(BuildContext context) {
     final height = clubs
         ? const [104.0, 80.0, 58.0][rank - 1]
-        : (entry.points * 96 / 560).clamp(1, 96).roundToDouble();
+        : (entry.points * 96 / (top == 0 ? 1 : top))
+              .clamp(1, 96)
+              .roundToDouble();
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

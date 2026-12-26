@@ -69,7 +69,10 @@ void main() {
     await tester.ensureVisible(find.text('SUBMIT FEEDBACK'));
     await tester.tap(find.text('SUBMIT FEEDBACK'));
     await tester.pumpAndSettle();
-    expect(prefs.getBool('feedback_submitted_showcase'), isTrue);
+    final sent = campus.feedback['showcase']!;
+    expect(sent.rating, 8);
+    expect(sent.options, ['OTHERS']);
+    expect(sent.comment, 'More hands-on time');
 
     router.go('/profile');
     await tester.pumpAndSettle();
@@ -116,7 +119,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('HOW WAS IT?'), findsNothing);
-    expect(prefs.getBool('feedback_submitted_showcase'), isNull);
+    expect(campus.feedback, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 }

@@ -8,7 +8,10 @@ import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/widgets/ui.dart';
-import 'package:nimbus/data/mock/fixtures.dart';
+import 'package:intl/intl.dart';
+import 'package:nimbus/data/api/client.dart';
+import 'package:nimbus/data/clock.dart';
+import 'package:nimbus/data/time.dart';
 import 'package:go_router/go_router.dart';
 
 class History extends ConsumerStatefulWidget {
@@ -19,12 +22,13 @@ class History extends ConsumerStatefulWidget {
 }
 
 class _History extends ConsumerState<History> {
+  /// Months back from the newest one with a check-in.
   int month = 0;
   late bool loading =
       widget.variant.startsWith('loading') || widget.variant.isEmpty;
   late bool fetching = widget.variant == 'fetch',
       offline = widget.variant == 'offline';
-  List<Attendance> items = historyItems;
+  late List<Attendance> items = ref.read(appDataProvider).history;
   @override
   void initState() {
     super.initState();
@@ -37,9 +41,16 @@ class _History extends ConsumerState<History> {
       items = await ref.read(attendanceRepositoryProvider).history();
       offline = data.network.offline;
     } on StateError {
-      offline = true;
+      saved();
+    } on ApiException {
+      saved();
     }
     if (mounted) setState(() => loading = false);
+  }
+
+  void saved() {
+    offline = true;
+    items = ref.read(appDataProvider).history;
   }
 
   Future<void> older() async {
@@ -48,7 +59,7 @@ class _History extends ConsumerState<History> {
     if (mounted) {
       setState(() {
         fetching = false;
-        month = (month + 1).clamp(0, 3);
+        month++;
       });
     }
   }
@@ -56,10 +67,21 @@ class _History extends ConsumerState<History> {
   @override
   Widget build(BuildContext context) {
     final n = context.n;
-    final user = ref.watch(appDataProvider).student;
-    final name = const ['DECEMBER', 'NOVEMBER', 'OCTOBER', 'SEPTEMBER'][month];
-    final empty = widget.variant == 'empty';
-    final rows = month == 0 ? items : olderHistory(month);
+    final data = ref.watch(appDataProvider), user = data.student;
+    final items = widget.variant.isEmpty ? this.items : data.history;
+    final months = {
+      for (final a in items) DateTime(a.at.year, a.at.month),
+    }.toList();
+    final empty = widget.variant == 'empty' || items.isEmpty;
+    final open = empty
+        ? DateTime(0)
+        : months[month.clamp(0, months.length - 1)];
+    final name = DateFormat('MMMM').format(open).toUpperCase();
+    final rows = [
+      for (final a in items)
+        if (a.at.year == open.year && a.at.month == open.month) a,
+    ];
+    final updated = clockLabel(data.updatedAt ?? ref.watch(nowProvider)());
     return Scaffold(
       body: Slip(
         backInset: 13,
@@ -75,13 +97,13 @@ class _History extends ConsumerState<History> {
             loading
                 ? 'Loading your attendance .'
                 : empty
-                ? '0 of 52 events · 0 points'
+                ? '0 events · 0 points'
                 : offline
-                ? 'OFFLINE · SAVED COPY FROM $clock'
-                : '${user.attended} out of 52 events · ${user.points} points',
+                ? 'OFFLINE · SAVED COPY FROM $updated'
+                : '${user.attended} event${user.attended == 1 ? '' : 's'} · ${user.points} points',
           ),
           gap(12),
-          if (empty) ...[
+          if (empty && !loading) ...[
             gap(84),
             const BlankReceipt(
               'NOTHING\nCOUNTED YET.',
@@ -131,7 +153,10 @@ class _History extends ConsumerState<History> {
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: () => setState(
-                            () => month = (month + step).clamp(0, 3),
+                            () => month = (month + step).clamp(
+                              0,
+                              months.length - 1,
+                            ),
                           ),
                           child: SizedBox(
                             width: 44,
@@ -155,15 +180,18 @@ class _History extends ConsumerState<History> {
                 alignment: WrapAlignment.spaceBetween,
                 children: [
                   Caption(name, color: n.paper, bold: true, tracking: 1),
-                  Caption('5 EVENTS · +50 PTS', color: n.paper),
+                  Caption(
+                    '${rows.length} EVENT${rows.length == 1 ? '' : 'S'} · +${rows.length * checkInPoints} PTS',
+                    color: n.paper,
+                  ),
                 ],
               ),
             ),
             for (final a in rows) ...[
               if (rows.indexOf(a) == 0 ||
-                  rows[rows.indexOf(a) - 1].day != a.day) ...[
+                  !sameDay(rows[rows.indexOf(a) - 1].at, a.at)) ...[
                 gap(14),
-                LeaderLine(a.day, '', n.muted, 12),
+                LeaderLine(dayLabel(a.at).toUpperCase(), '', n.muted, 12),
               ] else
                 const DashedDivider(),
               gap(12),
@@ -193,11 +221,11 @@ class _History extends ConsumerState<History> {
                         Row(
                           children: [
                             Expanded(child: InkText(a.name)),
-                            InkText('+10', color: n.accent),
+                            InkText('+$checkInPoints', color: n.accent),
                           ],
                         ),
                         gap(5),
-                        Caption('${a.time} · ${a.venue}'),
+                        Caption('${clockLabel(a.at)} · ${a.venue}'),
                       ],
                     ),
                   ),
@@ -209,7 +237,7 @@ class _History extends ConsumerState<History> {
             if ((widget.variant.isEmpty ||
                     widget.variant == 'more' ||
                     fetching) &&
-                month < 3)
+                month < months.length - 1)
               SecondaryButton(
                 fetching ? 'LOADING …' : 'LOAD OLDER EVENTS',
                 fetching ? null : older,

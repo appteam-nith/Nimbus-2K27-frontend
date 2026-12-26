@@ -3,28 +3,41 @@ import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/widgets/ui.dart';
-import 'package:nimbus/data/mock/fixtures.dart';
+import 'package:nimbus/data/models/models.dart';
+import 'package:nimbus/data/time.dart';
 
 class SignIn extends StatelessWidget {
   const SignIn({
     super.key,
     required this.login,
+    required this.session,
+    required this.now,
     this.state = '',
+    this.detail = '',
     this.loginAsAdmin,
+    this.loginAsAppTeam,
   });
   final VoidCallback login;
 
-  /// Demo only. A long press on the logo signs in as a club admin until the
-  /// backend returns the role at sign-in.
-  final VoidCallback? loginAsAdmin;
+  /// Who just signed in. Shown in the `success` state.
+  final Session session;
+  final DateTime now;
+
+  /// Demo data only. A long press on the logo signs in as a club organizer,
+  /// a double tap as the app team.
+  final VoidCallback? loginAsAdmin, loginAsAppTeam;
   final String state;
+
+  /// The refused account in the `rejected` state, or the reason in `error`.
+  final String detail;
   @override
   Widget build(BuildContext context) {
     final n = context.n;
     final busy = state.startsWith('loading'),
         success = state == 'success',
-        offline = state == 'offline';
-    if (state == 'rejected') return Rejected(login);
+        offline = state == 'offline',
+        failed = offline || state == 'error';
+    if (state == 'rejected') return Rejected(login, detail, now);
     return Scaffold(
       body: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -38,13 +51,17 @@ class SignIn extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SignHeader(onLongPress: loginAsAdmin),
+              SignHeader(
+                now,
+                onLongPress: loginAsAdmin,
+                onDoubleTap: loginAsAppTeam,
+              ),
               gap(21),
               const DashedDivider(),
               gap(20),
               InkText(
                 success
-                    ? 'SIGNED IN,\n${user.name.split(' ').first.toUpperCase()}.'
+                    ? 'SIGNED IN,\n${session.name.split(' ').first.toUpperCase()}.'
                     : 'BE THERE.\nGET COUNTED.',
                 size: 32,
                 height: 1.19,
@@ -54,7 +71,7 @@ class SignIn extends StatelessWidget {
                 height: 56,
                 child: InkText(
                   success
-                      ? '${user.roll} · CSE · SEM 5'
+                      ? session.email
                       : 'Use your @nith.ac.in Google account.',
                   color: n.muted,
                   bold: false,
@@ -65,7 +82,7 @@ class SignIn extends StatelessWidget {
               gap(16),
               for (final row in [
                 ('1x SIGN-IN', 'FREE'),
-                ('EVERY EVENT', '+10 PTS'),
+                ('EVERY EVENT', '+$checkInPoints PTS'),
                 ('EXCUSES', '0'),
               ])
                 SizedBox(
@@ -75,7 +92,7 @@ class SignIn extends StatelessWidget {
                     child: LeaderLine(
                       row.$1,
                       row.$2,
-                      row.$2 == '+10 PTS' ? n.accent : null,
+                      row.$1 == 'EVERY EVENT' ? n.accent : null,
                       13,
                     ),
                   ),
@@ -95,7 +112,7 @@ class SignIn extends StatelessWidget {
                         ),
                         child: const InkText('SIGNING IN …'),
                       )
-                    : offline
+                    : failed
                     ? SecondaryButton('TRY AGAIN', login)
                     : success
                     ? PrimaryButton('CONTINUE', login)
@@ -111,10 +128,12 @@ class SignIn extends StatelessWidget {
                         ? '${state == 'loading' ? '[#####-----]' : '[########--]'}  CHECKING @NITH.AC.IN'
                         : offline
                         ? 'NO CONNECTION. Check your network, then try again.'
+                        : failed
+                        ? detail
                         : success
                         ? 'Verified with your @nith.ac.in account.'
                         : 'Only NIT Hamirpur student accounts can sign in.',
-                    color: offline ? n.warning : null,
+                    color: failed ? n.warning : null,
                     center: true,
                   ),
                 ),
@@ -136,16 +155,21 @@ class SignIn extends StatelessWidget {
 }
 
 class SignHeader extends StatelessWidget {
-  const SignHeader({super.key, this.onLongPress});
-  final VoidCallback? onLongPress;
+  const SignHeader(this.now, {super.key, this.onLongPress, this.onDoubleTap});
+  final DateTime now;
+  final VoidCallback? onLongPress, onDoubleTap;
   @override
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
-      GestureDetector(onLongPress: onLongPress, child: const NimbusLogo(96)),
+      GestureDetector(
+        onLongPress: onLongPress,
+        onDoubleTap: onDoubleTap,
+        child: const NimbusLogo(96),
+      ),
       Text(
-        'NO. 0000\n${today.toUpperCase()}\n$clock',
+        'NO. 0000\n${dayLabel(now).toUpperCase()}\n${clockLabel(now)}',
         textAlign: TextAlign.right,
         style: printStyle(12, bold: false, height: 1.5, color: context.n.muted),
       ),
@@ -154,8 +178,10 @@ class SignHeader extends StatelessWidget {
 }
 
 class Rejected extends StatelessWidget {
-  const Rejected(this.retry, {super.key});
+  const Rejected(this.retry, this.email, this.now, {super.key});
   final VoidCallback retry;
+  final String email;
+  final DateTime now;
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SingleChildScrollView(
@@ -165,7 +191,7 @@ class Rejected extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SignHeader(),
+            SignHeader(now),
             gap(18),
             const DashedDivider(),
             gap(34),
@@ -193,7 +219,7 @@ class Rejected extends StatelessWidget {
             const DashedDivider(),
             gap(12),
             const Caption('ACCOUNT', bold: true),
-            const InkText(personalEmail),
+            InkText(email),
             gap(30),
             PrimaryButton('TRY ANOTHER ACCOUNT', retry),
             gap(18),

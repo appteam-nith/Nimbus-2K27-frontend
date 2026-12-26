@@ -34,6 +34,9 @@ void main() {
       container
           .read(isAdminProvider.notifier)
           .set(shot.value.startsWith('/admin'));
+      container
+          .read(isAppTeamProvider.notifier)
+          .set(shot.value.startsWith('/admin/team'));
       router.go('/sign-in?state=success');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));

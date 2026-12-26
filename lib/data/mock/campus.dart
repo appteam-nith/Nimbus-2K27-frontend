@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/data/repositories/contracts.dart';
-import 'package:nimbus/data/mock/fixtures.dart';
+import 'package:nimbus/data/mock/fixtures.dart' hide clubs;
+import 'package:nimbus/data/mock/fixtures.dart' as fixtures show clubs;
 import 'package:nimbus/data/mock/network.dart';
+import 'package:nimbus/data/time.dart';
 
 final campusProvider = Provider((ref) => Campus());
 
@@ -18,7 +20,9 @@ class Campus
         LeaderboardRepository,
         ProfileRepository,
         AttendanceRepository,
+        FeedbackRepository,
         AdminRepository,
+        AppTeamRepository,
         BootstrapRepository {
   final codes = const DisplayCodes();
 
@@ -27,12 +31,13 @@ class Campus
       confirmed.where((id) => id != live.id).map(event);
   List<Attendance> get receipts => [
     for (final e in additions.toList().reversed)
-      (name: e.title, day: e.day.toUpperCase(), time: clock, venue: e.venue),
+      (at: DateTime(2025, 12, 20, 10, 42), name: e.title, venue: e.venue),
     ...historyItems,
+    ...olderHistory,
   ];
   User get student {
     final attended = user.attended + additions.length;
-    final points = attended * 10;
+    final points = attended * checkInPoints;
     final rank =
         1 +
         students.where((s) => s.name != user.name && s.points > points).length;
@@ -59,7 +64,7 @@ class Campus
 
   List<Event> get todayEvents {
     final upcoming = managed.where(
-      (e) => e.day == today && e.status == Status.live,
+      (e) => e.day == live.day && e.status == Status.live,
     );
     return [
       schedule.first,
@@ -108,7 +113,7 @@ class Campus
   }
 
   final network = FakeNetwork();
-  bool admin = false, allowed = false;
+  bool admin = false, appTeam = false, allowed = false;
   Checkin outcome = Checkin.success;
   final confirmed = <String>{}, pending = <String>{};
   final managed = [
@@ -125,37 +130,51 @@ class Campus
             .followedBy(schedule)
             .firstWhere((e) => e.id == id, orElse: () => live);
   @override
-  Future<Session?> login(String email) async {
+  Future<Session> login() async {
     await network.delay();
-    if (network.offline || !email.endsWith('@nith.ac.in')) return null;
-    return (email: email, admin: admin);
+    if (network.offline) throw StateError('Offline');
+    return (
+      email: demoSession.email,
+      name: demoSession.name,
+      admin: admin,
+      appTeam: appTeam,
+      club: demoSession.club,
+      clubId: null,
+    );
   }
 
   @override
-  Future<List<Event>> events(int day) async {
+  Future<void> logout() async {}
+
+  @override
+  Future<List<Event>> events(DateTime day) async {
     await network.delay();
     sync();
-    if (day == 20) return todayEvents;
+    if (sameDay(day, DateTime(2025, 12, 20))) return todayEvents;
     return [
-      for (final a in historyItems)
-        if (a.day.contains(' $day '))
+      for (final a in receipts)
+        if (sameDay(a.at, day))
           Event(
             a.name,
             a.name,
-            a.time,
+            clockLabel(a.at),
             a.venue,
             status: Status.attended,
-            day: a.day,
+            day: dayLabel(a.at),
           ),
+      for (final e in managed)
+        if (e.status != Status.draft && e.day == dayLabel(day)) e,
     ];
   }
 
   @override
-  Future<List<LeaderEntry>> leaders(bool showClubs) async {
+  Future<List<LeaderEntry>> leaders(bool showClubs, {int offset = 0}) async {
     await network.delay();
-    return showClubs
-        ? [for (final name in clubs) (name: name, points: 0)]
-        : ranking;
+    return (showClubs
+            ? [for (final c in clubList) (name: c.name, points: 0)]
+            : ranking)
+        .skip(offset)
+        .toList();
   }
 
   @override
@@ -171,16 +190,38 @@ class Campus
   }
 
   @override
-  Future<AppData> bootstrap() async => AppData(
-    student: student,
-    ranking: ranking,
-    clubs: [for (final name in clubs) (name: name, points: 0)],
-    history: receipts,
-    managed: List.of(managed),
-    events: [...todayEvents, ...schedule],
-    confirmed: {...confirmed},
-    pending: {...pending},
-  );
+  Future<AppData> bootstrap() async {
+    sync();
+    return AppData(
+      student: student,
+      ranking: ranking,
+      clubs: [for (final c in clubList) (name: c.name, points: 0)],
+      history: receipts,
+      managed: List.of(managed),
+      events: [
+        for (final e in [...todayEvents, ...schedule, planned.first])
+          confirmed.contains(e.id) ? e.update(e.status, markedAt: clock) : e,
+      ],
+      confirmed: {...confirmed},
+      pending: {...pending},
+      feedback: await pendingFeedback(),
+      updatedAt: DateTime(2025, 12, 20, 10, 42),
+    );
+  }
+
+  @override
+  Future<List<Event>> pendingFeedback() async => [
+    for (final e in managed)
+      if (e.status == Status.ended &&
+          confirmed.contains(e.id) &&
+          !feedback.containsKey(e.id))
+        e,
+  ];
+
+  final feedback = <String, Feedback>{};
+  @override
+  Future<void> sendFeedback(String eventId, Feedback value) async =>
+      feedback[eventId] = value;
 
   @override
   Future<List<Attendee>> guests(String eventId) async {
@@ -189,7 +230,10 @@ class Campus
   }
 
   @override
-  Future<Event> saveEvent(Event event) async {
+  Future<Event> saveEvent(Event event, {String? clubId}) async {
+    if (event.id.isEmpty) {
+      return saveEvent(event.withId('club-${managed.length}'));
+    }
     final index = managed.indexWhere((e) => e.id == event.id);
     if (index < 0) {
       managed.insert(0, event);
@@ -200,16 +244,162 @@ class Campus
   }
 
   @override
-  Future<Event> extendEvent(String id, String end) async {
-    final open = event(id);
-    return saveEvent(open.update(open.status, end: end));
-  }
+  Future<void> extendEvent(Event event, String end) =>
+      saveEvent(event.update(event.status, end: end));
 
   @override
-  Future<Event> closeEvent(String id, {required bool cancel}) async {
+  Future<void> closeEvent(String id, {required bool cancel}) async {
     final index = managed.indexWhere((e) => e.id == id);
     final closed = event(id).update(cancel ? Status.cancelled : Status.ended);
     if (index >= 0) managed[index] = closed;
-    return closed;
   }
+
+  @override
+  Future<String> attendanceCsv(String eventId) async {
+    await network.delay();
+    return [
+      'name,roll_number,marked_at',
+      for (final a in guestList) '${a.name},${a.roll},${a.time}',
+    ].join('\n');
+  }
+
+  final declared = <String, List<Winner>>{};
+
+  @override
+  Future<List<Winner>> winners(String eventId) async {
+    await network.delay();
+    return declared[eventId] ?? const [];
+  }
+
+  @override
+  Future<void> declareWinners(
+    String eventId,
+    List<List<String>> places, {
+    required bool equal,
+    required bool replace,
+  }) async {
+    // Shares the pool the way the backend does.
+    final pool = event(eventId).tier.pool, n = places.length;
+    int share(int i) => n == 1
+        ? pool * 3 ~/ 4
+        : equal
+        ? (pool / n).round()
+        : (pool * (n - i) / (n * (n + 1) / 2)).round();
+    declared[eventId] = [
+      for (final (i, ids) in places.indexed)
+        for (final id in ids)
+          (
+            name: guestList.firstWhere((g) => g.id == id).name,
+            points: share(i).clamp(checkInPoints, pool),
+          ),
+    ];
+  }
+
+  late final accountList = <Account>[
+    for (final (i, s) in [...students, ...nextStudents].indexed)
+      (
+        id: 'account-$i',
+        name: s.name,
+        email: '${s.name.split(' ').first.toLowerCase()}@nith.ac.in',
+        roll: '23BCS${101 + i}',
+        role: switch (i) {
+          1 => Role.organizer,
+          2 => Role.admin,
+          _ => Role.student,
+        },
+        active: i != 4,
+        club: i == 1 ? club : '',
+      ),
+  ];
+  final reversed = <String>{};
+
+  @override
+  Future<({List<Account> accounts, int total})> accounts({
+    String search = '',
+    Role? role,
+    int offset = 0,
+  }) async {
+    await network.delay();
+    final found = [
+      for (final a in accountList)
+        if ((role == null || a.role == role) &&
+            '${a.name} ${a.email} ${a.roll}'.toLowerCase().contains(
+              search.toLowerCase(),
+            ))
+          a,
+    ];
+    return (accounts: found.skip(offset).toList(), total: found.length);
+  }
+
+  @override
+  Future<({Account account, int points, List<PointsEntry> entries})> account(
+    String id,
+  ) async {
+    await network.delay();
+    final entries = <PointsEntry>[
+      for (final a in historyItems)
+        (
+          id: '$id ${a.name}',
+          amount: checkInPoints,
+          title: a.name,
+          reason: 'attendance',
+          at: a.at,
+          reversible: !reversed.contains('$id ${a.name}'),
+        ),
+    ];
+    return (
+      account: accountList.firstWhere((a) => a.id == id),
+      points: entries.where((e) => e.reversible).length * checkInPoints,
+      entries: entries,
+    );
+  }
+
+  void _change(String id, {Role? role, bool? active, String? club}) {
+    final i = accountList.indexWhere((a) => a.id == id), a = accountList[i];
+    accountList[i] = (
+      id: a.id,
+      name: a.name,
+      email: a.email,
+      roll: a.roll,
+      role: role ?? a.role,
+      active: active ?? a.active,
+      club: club ?? a.club,
+    );
+  }
+
+  @override
+  Future<void> setRole(String id, Role role, {String? clubId}) async => _change(
+    id,
+    role: role,
+    club: clubList.where((c) => c.id == clubId).firstOrNull?.name,
+  );
+
+  @override
+  Future<void> setActive(String id, bool active) async =>
+      _change(id, active: active);
+
+  @override
+  Future<void> reversePoints(String entryId) async => reversed.add(entryId);
+
+  final clubList = <ClubItem>[
+    for (final name in fixtures.clubs) (id: name, name: name),
+  ];
+
+  @override
+  Future<List<ClubItem>> clubs() async => [...clubList];
+
+  @override
+  Future<void> addClub(String name) async =>
+      clubList.add((id: name, name: name));
+
+  @override
+  Future<void> moveClub(String id, {required bool up}) async {
+    final from = clubList.indexWhere((c) => c.id == id);
+    final to = (from + (up ? -1 : 1)).clamp(0, clubList.length - 1);
+    clubList.insert(to, clubList.removeAt(from));
+  }
+
+  @override
+  Future<void> removeClub(String id) async =>
+      clubList.removeWhere((c) => c.id == id);
 }
