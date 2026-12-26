@@ -37,7 +37,7 @@ class Campus
   ];
   User get student {
     final attended = user.attended + additions.length;
-    final points = attended * checkInPoints;
+    final points = attended * checkInPoints + feedback.length * feedbackPoints;
     final rank =
         1 +
         students.where((s) => s.name != user.name && s.points > points).length;

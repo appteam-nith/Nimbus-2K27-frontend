@@ -3,6 +3,9 @@ import 'package:nimbus/data/time.dart';
 /// Points for one check-in, the same for every event.
 const checkInPoints = 15;
 
+/// Points for the feedback on an attended event, once per event.
+const feedbackPoints = 10;
+
 typedef Club = ({String name, int rank});
 typedef User = ({
   String name,

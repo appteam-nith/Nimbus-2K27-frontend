@@ -96,7 +96,7 @@ class _EventFeedbackSheetState extends State<EventFeedbackSheet> {
               InkText(widget.event.title, size: 18),
               gap(8),
               InkText(
-                'Choose a rating from 1 to 10.',
+                'Choose a rating from 1 to 10. You get +$feedbackPoints points.',
                 bold: false,
                 color: n.muted,
               ),

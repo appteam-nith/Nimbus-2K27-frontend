@@ -241,7 +241,15 @@ class _Events extends ConsumerState<Events> {
     final repository = ref.read(feedbackRepositoryProvider);
     try {
       final answer = await showEventFeedback(context, event);
-      if (answer != null) await repository.sendFeedback(event.id, answer);
+      if (answer != null) {
+        await repository.sendFeedback(event.id, answer);
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Thanks for the feedback. +$feedbackPoints points.'),
+          ),
+        );
+        if (mounted) await ref.read(appDataProvider.notifier).refresh();
+      }
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(failure(e))));
     } on StateError catch (e) {

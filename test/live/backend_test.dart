@@ -100,6 +100,22 @@ void main() {
       await desk.attendanceCsv(event.id),
       contains('8,WELL_ORGANISED;OTHERS,"More, please"'),
     );
+    expect(
+      (await phone.bootstrap()).student.points,
+      after.student.points + feedbackPoints,
+    );
+    // Someone who did not check in is refused.
+    final absent = await signIn('student2@nimbus.local');
+    expect(
+      (await ApiRepository(absent).pendingFeedback()).map((e) => e.id),
+      isNot(contains(event.id)),
+    );
+    await expectLater(
+      absent.post('/events/${event.id}/feedback', {'rating': 5}),
+      throwsA(
+        isA<ApiException>().having((e) => e.code, 'code', 'NOT_ATTENDED'),
+      ),
+    );
 
     // The app team works on every club's events and on accounts.
     final team = await signIn('admin@nimbus.local');

@@ -8,6 +8,7 @@ import 'package:nimbus/core/widgets/buttons.dart';
 import 'package:nimbus/core/theme/theme_mode.dart';
 import 'package:nimbus/data/app_data.dart';
 import 'package:nimbus/data/mock/campus.dart';
+import 'package:nimbus/data/models/models.dart' hide Feedback;
 import 'package:nimbus/router/app_router.dart';
 import '../core/components_test.dart' show loadFonts;
 
@@ -53,6 +54,7 @@ void main() {
     expect(find.text('★'), findsNothing);
     _expectSubmitButtonState(tester, enabled: false);
 
+    final points = container.read(appDataProvider).student.points;
     await tester.tap(find.byKey(const ValueKey('feedback-rating-2')));
     await tester.pump();
     _expectSubmitButtonState(tester, enabled: true);
@@ -73,6 +75,11 @@ void main() {
     expect(sent.rating, 8);
     expect(sent.options, ['OTHERS']);
     expect(sent.comment, 'More hands-on time');
+    expect(find.textContaining('+$feedbackPoints points.'), findsOneWidget);
+    expect(
+      container.read(appDataProvider).student.points,
+      points + feedbackPoints,
+    );
 
     router.go('/profile');
     await tester.pumpAndSettle();
