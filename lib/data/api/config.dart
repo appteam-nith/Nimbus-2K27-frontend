@@ -23,5 +23,14 @@ const privacyUrl = String.fromEnvironment(
       'https://appteam-nith.github.io/Nimbus-2K27-frontend/privacy.html',
 );
 
+const termsUrl = String.fromEnvironment(
+  'TERMS_URL',
+  defaultValue:
+      'https://appteam-nith.github.io/Nimbus-2K27-frontend/terms.html',
+);
+
+/// Where students report a problem, a name, a photo or a comment.
+const supportEmail = 'appteam.nith@gmail.com';
+
 /// The API connection, or null when the app runs on demo data.
 final apiProvider = Provider<ApiClient?>((ref) => null);

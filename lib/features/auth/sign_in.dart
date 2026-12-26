@@ -5,6 +5,7 @@ import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/data/time.dart';
+import 'package:nimbus/features/admin/shell.dart';
 
 class SignIn extends StatelessWidget {
   const SignIn({
@@ -138,7 +139,14 @@ class SignIn extends StatelessWidget {
                   ),
                 ),
               ),
-              gap(30),
+              Center(
+                child: TextLinkButton(
+                  'By signing in you accept the terms',
+                  () => openTerms(context),
+                  size: 12,
+                ),
+              ),
+              gap(8),
               const DashedDivider(),
               gap(20),
               const Center(child: Barcode(width: 160, height: 34)),

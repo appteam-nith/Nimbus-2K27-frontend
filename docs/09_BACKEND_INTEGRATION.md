@@ -83,7 +83,9 @@ key signs, and the Play Store refuses the bundle.
 
 - `docs/privacy.html` and `docs/delete-account.html` are the two pages the Play Store asks for. GitHub Pages serves them:
   repository Settings > Pages > Deploy from a branch > `main`, folder `/docs`.
-- The Profile page links to the policy. `PRIVACY_URL` in `config.json` replaces the address when the pages move.
+- `docs/terms.html` has the terms of use. The sign-in page and the Profile page link to it.
+- The Profile page links to the policy. `PRIVACY_URL` and `TERMS_URL` in `config.json` replace the addresses when the pages move.
+- `store/` has the texts, pictures and form answers for Play Console.
 - Delete account on the Profile page calls `DELETE /profile/me`. The server removes the personal data and keeps check-ins
   and points without a name.
 - Update the policy when the app starts to collect something new.

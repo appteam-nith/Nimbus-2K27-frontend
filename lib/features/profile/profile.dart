@@ -2,7 +2,6 @@ import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/data/repositories/providers.dart';
 import 'package:nimbus/data/session.dart';
-import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/features/admin/shell.dart';
 import 'package:nimbus/data/app_data.dart';
 import 'package:nimbus/core/widgets/confirm.dart';
@@ -17,7 +16,6 @@ import 'package:nimbus/core/widgets/ui.dart';
 
 import 'package:nimbus/features/profile/student_pass.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class Profile extends ConsumerStatefulWidget {
   const Profile({super.key, this.variant = ''});
@@ -91,14 +89,14 @@ class _Profile extends ConsumerState<Profile> {
     if (done) context.go('/sign-in');
   }
 
-  Future<void> openPrivacy() => attempt(context, () async {
-    if (!await launchUrl(
-      Uri.parse(privacyUrl),
-      mode: LaunchMode.externalApplication,
-    )) {
-      throw const ApiException(0, null, 'No browser found. Open $privacyUrl');
-    }
-  });
+  Future<void> openPrivacy() =>
+      openLink(context, privacyUrl, 'No browser found. Open $privacyUrl');
+
+  Future<void> report() => openLink(
+    context,
+    'mailto:$supportEmail?subject=Nimbus%3A%20report%20a%20problem',
+    'No mail app found. Write to $supportEmail',
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -169,8 +167,11 @@ class _Profile extends ConsumerState<Profile> {
           // Side by side, or below each other with large text.
           child: Wrap(
             alignment: WrapAlignment.spaceBetween,
+            spacing: 16,
             children: [
               for (final link in [
+                TextLinkButton('Report a problem', report, size: 12),
+                TextLinkButton('Terms', () => openTerms(context), size: 12),
                 TextLinkButton('Privacy policy', openPrivacy, size: 12),
                 TextLinkButton(
                   deleting ? 'Deleting ...' : 'Delete account',

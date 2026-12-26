@@ -6,9 +6,11 @@ import 'package:nimbus/core/widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nimbus/data/api/client.dart';
+import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/session.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/core/widgets/tabs.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class AdminShell extends StatelessWidget {
   const AdminShell(this.index, this.child, {super.key, this.resize = true});
@@ -180,3 +182,18 @@ class NewButton extends StatelessWidget {
     height: 48,
   );
 }
+
+/// Opens a web page or the mail app. Shows [problem] when nothing can open it.
+Future<void> openLink(BuildContext context, String url, String problem) =>
+    attempt(context, () async {
+      if (!await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      )) {
+        throw ApiException(0, null, problem);
+      }
+    });
+
+/// Opens the terms, on the sign-in page and on the Profile page.
+Future<void> openTerms(BuildContext context) =>
+    openLink(context, termsUrl, 'No browser found. Open $termsUrl');
