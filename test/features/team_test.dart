@@ -140,4 +140,33 @@ void main() {
     expect(campus.declared['opening']!.map((w) => w.points), [80, 80, 40]);
     expect(find.text('CHANGE WINNERS'), findsOneWidget);
   });
+
+  for (final (name, path) in [
+    ('club name', '/admin/team/clubs'),
+    ('user search', '/admin/team/users'),
+  ]) {
+    testWidgets('the $name box stays open while the keyboard is up', (
+      tester,
+    ) async {
+      await open(tester, path);
+      final box = find.byType(TextField);
+      await tester.tap(box);
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      // The keyboard slides in and the page gets shorter.
+      for (final height in [80.0, 200.0, 320.0]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: height);
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      await settle(tester);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(tester.getBottomLeft(box).dy, lessThanOrEqualTo(844 - 320));
+
+      tester.testTextInput.enterText('ma');
+      await settle(tester);
+      expect(find.text('ma'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

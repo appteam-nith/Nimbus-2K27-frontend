@@ -6,6 +6,9 @@ const checkInPoints = 15;
 /// Points for the feedback on an attended event, once per event.
 const feedbackPoints = 10;
 
+/// Points for the first sign-in, once per account.
+const signInPoints = 10;
+
 typedef Club = ({String name, int rank});
 typedef User = ({
   String name,

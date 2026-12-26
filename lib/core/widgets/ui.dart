@@ -86,7 +86,7 @@ class _Barcode extends CustomPainter {
   bool shouldRepaint(_Barcode old) => old.color != color;
 }
 
-class Slip extends StatelessWidget {
+class Slip extends StatefulWidget {
   const Slip({
     super.key,
     required this.children,
@@ -112,7 +112,36 @@ class Slip extends StatelessWidget {
   final double minHeight, backInset;
   final bool square;
   @override
+  State<Slip> createState() => _SlipState();
+}
+
+class _SlipState extends State<Slip> {
+  /// The keyboard makes the page short, which moves these parts to another
+  /// place in the tree. The keys keep an open text box open.
+  final headerKey = GlobalKey(),
+      childrenKey = GlobalKey(),
+      bottomKey = GlobalKey();
+
+  Widget part(GlobalKey key, List<Widget> children) => Column(
+    key: key,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: children,
+  );
+
+  @override
   Widget build(BuildContext context) {
+    final Slip(
+      :header,
+      :bottom,
+      :children,
+      :tail,
+      :footer,
+      :onEnd,
+      :printed,
+      :minHeight,
+      :backInset,
+      :square,
+    ) = widget;
     final top = MediaQuery.paddingOf(context).top.clamp(44, 100).toDouble();
     final paper = AnimatedSlide(
       duration: Motion.print,
@@ -166,7 +195,12 @@ class Slip extends StatelessWidget {
                   return _Scroller(
                     top: 18 - backInset,
                     bottom: 12,
-                    children: [...header, ...children, ...tail, ...bottom],
+                    children: [
+                      part(headerKey, header),
+                      part(childrenKey, children),
+                      ...tail,
+                      part(bottomKey, bottom),
+                    ],
                   );
                 }
                 return Column(
@@ -175,10 +209,7 @@ class Slip extends StatelessWidget {
                     if (header.isNotEmpty)
                       Padding(
                         padding: EdgeInsets.fromLTRB(21, 18 - backInset, 21, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: header,
-                        ),
+                        child: part(headerKey, header),
                       ),
                     Expanded(
                       child: _Scroller(
@@ -186,16 +217,13 @@ class Slip extends StatelessWidget {
                         bottom: bottom.isEmpty ? 12 : 0,
                         onEnd: onEnd,
                         tail: tail,
-                        children: children,
+                        children: [part(childrenKey, children)],
                       ),
                     ),
                     if (bottom.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(21, 0, 21, 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: bottom,
-                        ),
+                        child: part(bottomKey, bottom),
                       ),
                   ],
                 );

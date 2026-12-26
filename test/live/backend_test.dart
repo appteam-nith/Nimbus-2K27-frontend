@@ -182,6 +182,14 @@ void main() {
     );
     await office.setActive(second.id, true);
     await office.setRole(second.id, Role.student);
+
+    // This account signed in more than once. The points came once.
+    await signIn('student2@nimbus.local');
+    final rows = (await office.account(second.id)).entries;
+    expect(
+      rows.where((e) => e.reason == 'sign in').single.amount,
+      signInPoints,
+    );
     await office.removeClub(added.id);
     expect((await office.clubs()).map((c) => c.id), isNot(contains(added.id)));
 

@@ -129,7 +129,7 @@ class _CodeScreen extends ConsumerState<CodeScreen> {
     final e = widget.event;
     final frame = this.frame;
     final count = frame?.count ?? e.count;
-    final every = frame?.every ?? 30;
+    final every = frame?.every ?? 15;
     final state = widget.variant;
     final path = manage(e);
     final network = ref.read(campusProvider).network;

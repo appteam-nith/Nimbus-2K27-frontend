@@ -81,7 +81,7 @@ class SignIn extends StatelessWidget {
               const DashedDivider(),
               gap(16),
               for (final row in [
-                ('1x SIGN-IN', 'FREE'),
+                ('1st SIGN-IN', '+$signInPoints PTS'),
                 ('EVERY EVENT', '+$checkInPoints PTS'),
                 ('EXCUSES', '0'),
               ])
@@ -92,7 +92,7 @@ class SignIn extends StatelessWidget {
                     child: LeaderLine(
                       row.$1,
                       row.$2,
-                      row.$1 == 'EVERY EVENT' ? n.accent : null,
+                      row.$1 == 'EXCUSES' ? null : n.accent,
                       13,
                     ),
                   ),
