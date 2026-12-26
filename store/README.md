@@ -68,7 +68,7 @@ say Yes: the leaderboard shows names and photos.
 - Collects data: Yes. Encrypted in transit: Yes.
 - Account creation: other sign-in (Google).
 - Delete account link: https://appteam-nith.github.io/Nimbus-2K27-frontend/delete-account.html
-- Shared: No for every type. Google and Amazon only process the data for us.
+- Shared: No for every type. Google, Amazon and Shorebird only process the data for us.
 - Processed only for a moment: No for every type.
 
 | Data type | Required | Why |
@@ -80,7 +80,8 @@ say Yes: the leaderboard shows names and photos.
 | Photos (Google profile photo) | Yes | App functionality |
 | App interactions (check-ins, points) | Yes | App functionality |
 | Other user-generated content (feedback) | No | App functionality |
-| Device or other IDs (random install number) | Yes | Fraud prevention, security |
+| Device or other IDs (random install numbers) | Yes | App functionality, analytics, fraud prevention and security |
+| Crash logs (errors of failed updates) | Yes | App functionality, analytics |
 
 Do not add camera pictures, location or contacts. The app does not collect them.
 
@@ -99,9 +100,43 @@ Attendance needs a QR code that changes every 15 seconds and is shown on a scree
 Delete account, the terms, the privacy policy and "Report a problem" are at the bottom of the Profile tab.
 ```
 
+## Design changes without a new upload
+
+Shorebird sends changes of Dart code and images straight to the phones. Only a version built with `shorebird release` can get
+them. `config.json` must be the same as in that release.
+
+```bash
+shorebird release android --dart-define-from-file=config.json
+```
+
+This makes `build/app/outputs/bundle/release/app-release.aab` for Play Console. Send a change to a test phone first, then to
+everyone:
+
+```bash
+shorebird patch android --release-version <version> --track=staging --dart-define-from-file=config.json
+```
+
+```bash
+shorebird preview --release-version <version> --track staging
+```
+
+```bash
+shorebird patches promote --release-version <version> --patch-number <number>
+```
+
+Take a bad change back:
+
+```bash
+shorebird patches rollback --release-version <version> --patch-number <number>
+```
+
+`<version>` is the whole value from `pubspec.yaml`, such as `1.0.0+1`. A student sees the change after closing and opening the
+app again. A new icon, splash screen, font, permission, Android package or Flutter version needs a new upload. Do not use a
+patch to change what the app is for.
+
 ## Every new upload
 
 Raise the number after `+` in `version:` in `pubspec.yaml`. Play Console refuses a number it already has.
 
-After the release, the app offers the new version when it opens (`lib/data/updates.dart`). The student taps Update, it
+The app offers the new version when it opens (`lib/data/updates.dart`). The student taps Update, it
 downloads in the background, and RESTART installs it. This works only for an app installed from the Play Store.
