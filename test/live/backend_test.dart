@@ -173,5 +173,15 @@ void main() {
     await phone.profile();
     await student.logout();
     expect(student.session.value, isNull);
+
+    // Deleting frees the email. The next sign-in is refused, because the
+    // password went with the account.
+    final leaving = await signIn('student2@nimbus.local');
+    await leaving.delete('/profile/me');
+    await expectLater(leaving.get('/profile/me'), throwsA(isA<ApiException>()));
+    await expectLater(
+      signIn('student2@nimbus.local'),
+      throwsA(isA<ApiException>()),
+    );
   }, skip: apiUrl.isEmpty ? 'needs a running backend' : false);
 }

@@ -22,7 +22,8 @@ the values inside an APK.
    signing key. Without them Google sign-in fails on that build. `cd android && ./gradlew signingReport` prints them.
 4. Fill in `config.json`. `google-services.json` is not needed.
 5. On the backend set `FIREBASE_PROJECT_ID` to the same project and `ALLOWED_EMAIL_DOMAINS=nith.ac.in`.
-   Without the second one any Google account can sign in.
+   Without the second one any Google account can sign in. `ALLOWED_EMAILS` lets in single addresses from outside, such as
+   the test Gmail for the Play Store review.
 6. iOS needs more: an iOS app in Firebase, its `FIREBASE_APP_ID`, and `GIDClientID` with its URL scheme in
    `ios/Runner/Info.plist`. This has not been done or tested.
 
@@ -64,6 +65,29 @@ flutter test test/live --dart-define=API_URL=http://localhost:3000/api/v1 --dart
 
 It creates events, so never point it at the real server. `flutter test` alone skips it.
 
+## Release build for the Play Store
+
+Create `android/key.properties`. Git ignores it. Never commit it or the key.
+
+```properties
+storeFile=/home/<you>/nimbus-upload.jks
+storePassword=<password>
+keyAlias=upload
+keyPassword=<password>
+```
+
+Then `flutter build appbundle --release --dart-define-from-file=config.json` signs with that key. Without the file the debug
+key signs, and the Play Store refuses the bundle.
+
+## Privacy policy and account deletion
+
+- `docs/privacy.html` and `docs/delete-account.html` are the two pages the Play Store asks for. GitHub Pages serves them:
+  repository Settings > Pages > Deploy from a branch > `main`, folder `/docs`.
+- The Profile page links to the policy. `PRIVACY_URL` in `config.json` replaces the address when the pages move.
+- Delete account on the Profile page calls `DELETE /profile/me`. The server removes the personal data and keeps check-ins
+  and points without a name.
+- Update the policy when the app starts to collect something new.
+
 ## Still open
 
 - The server reads the roll number from the college email (`25bcs024@nith.ac.in`), and the department and year from the roll
@@ -71,4 +95,3 @@ It creates events, so never point it at the real server. `flutter test` alone sk
 - The Winners page has no way to say that two places tie. Equal share covers the case where every place ties.
 - The backend has no expected number of students and no event series. Those parts show on demo data only.
 - The `TXN` numbers are decoration.
-- The release build is signed with the debug key.

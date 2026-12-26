@@ -1,6 +1,9 @@
+import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/data/repositories/providers.dart';
 import 'package:nimbus/data/session.dart';
+import 'package:nimbus/data/api/client.dart';
+import 'package:nimbus/features/admin/shell.dart';
 import 'package:nimbus/data/app_data.dart';
 import 'package:nimbus/core/widgets/confirm.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +17,7 @@ import 'package:nimbus/core/widgets/ui.dart';
 
 import 'package:nimbus/features/profile/student_pass.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class Profile extends ConsumerStatefulWidget {
   const Profile({super.key, this.variant = ''});
@@ -26,9 +30,10 @@ class _Profile extends ConsumerState<Profile> {
   @override
   void initState() {
     super.initState();
-    if (widget.variant == 'logout') {
+    if (const {'logout', 'delete'}.contains(widget.variant)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) logout();
+        if (!mounted) return;
+        widget.variant == 'logout' ? logout() : deleteAccount();
       });
     }
   }
@@ -44,14 +49,56 @@ class _Profile extends ConsumerState<Profile> {
         !mounted) {
       return;
     }
-    ref.read(isAdminProvider.notifier).set(false);
-    ref.read(isAppTeamProvider.notifier).set(false);
-    await ref.read(preferences).setBool('signed', false);
+    await leave()();
     await ref.read(authRepositoryProvider).logout();
-    if (mounted) {
-      context.go('/sign-in');
-    }
+    if (mounted) context.go('/sign-in');
   }
+
+  /// What signs out this phone. The page may be gone by the time it runs.
+  Future<void> Function() leave() {
+    final admin = ref.read(isAdminProvider.notifier);
+    final team = ref.read(isAppTeamProvider.notifier);
+    final prefs = ref.read(preferences);
+    return () async {
+      admin.set(false);
+      team.set(false);
+      await prefs.setBool('signed', false);
+    };
+  }
+
+  bool deleting = false;
+  Future<void> deleteAccount() async {
+    if (deleting ||
+        !await confirm(
+          context,
+          'DELETE YOUR\nACCOUNT?',
+          'Your name, roll number, feedback and club memberships are deleted, and you lose your points. This cannot be undone.',
+          'DELETE ACCOUNT',
+          'CANCEL',
+        ) ||
+        !mounted) {
+      return;
+    }
+    setState(() => deleting = true);
+    final signOut = leave();
+    final done = await attempt(
+      context,
+      ref.read(authRepositoryProvider).deleteAccount,
+    );
+    if (done) await signOut();
+    if (!mounted) return;
+    setState(() => deleting = false);
+    if (done) context.go('/sign-in');
+  }
+
+  Future<void> openPrivacy() => attempt(context, () async {
+    if (!await launchUrl(
+      Uri.parse(privacyUrl),
+      mode: LaunchMode.externalApplication,
+    )) {
+      throw const ApiException(0, null, 'No browser found. Open $privacyUrl');
+    }
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +163,26 @@ class _Profile extends ConsumerState<Profile> {
         ThemeSelector(preview: widget.variant == 'switch'),
         gap(20),
         SecondaryButton('LOG OUT', logout, color: n.danger),
+        gap(12),
+        SizedBox(
+          width: double.infinity,
+          // Side by side, or below each other with large text.
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              for (final link in [
+                TextLinkButton('Privacy policy', openPrivacy, size: 12),
+                TextLinkButton(
+                  deleting ? 'Deleting ...' : 'Delete account',
+                  deleteAccount,
+                  size: 12,
+                  color: n.danger,
+                ),
+              ])
+                IntrinsicWidth(child: link),
+            ],
+          ),
+        ),
       ],
     );
   }

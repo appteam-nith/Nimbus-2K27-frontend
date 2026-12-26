@@ -11,6 +11,9 @@ abstract interface class IdentityProvider {
   /// Throws [SignInCancelled] when the student closes the chooser.
   Future<({String email, String token})> signIn();
   Future<void> signOut();
+
+  /// Removes the sign-in record too, as far as Google allows it.
+  Future<void> forget();
 }
 
 /// Google sign-in through Firebase Auth.
@@ -76,6 +79,27 @@ class FirebaseIdentity implements IdentityProvider {
     await FirebaseAuth.instance.signOut();
     await GoogleSignIn.instance.signOut();
   }
+
+  @override
+  Future<void> forget() async {
+    await (_ready ??= _prepare());
+    final user = FirebaseAuth.instance.currentUser;
+    try {
+      await user?.delete();
+    } on FirebaseAuthException catch (e) {
+      if (e.code != 'requires-recent-login') rethrow;
+      // Firebase wants a fresh sign-in first. Google can often do it silently.
+      final account = await GoogleSignIn.instance
+          .attemptLightweightAuthentication();
+      if (account == null) return;
+      await user!.reauthenticateWithCredential(
+        GoogleAuthProvider.credential(idToken: account.authentication.idToken),
+      );
+      await user.delete();
+    } finally {
+      await signOut();
+    }
+  }
 }
 
 class ApiAuth implements AuthRepository {
@@ -110,5 +134,16 @@ class ApiAuth implements AuthRepository {
     } on Exception {
       // Nimbus is signed out already. Google asks for an account next time.
     }
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    await api.delete('/profile/me');
+    try {
+      await identity.forget();
+    } on Exception {
+      // The Nimbus account is gone. Only the sign-in record may remain.
+    }
+    await api.end();
   }
 }

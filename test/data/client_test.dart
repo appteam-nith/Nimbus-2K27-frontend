@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:nimbus/data/api/auth.dart';
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/api/store.dart';
 
@@ -123,4 +124,41 @@ void main() {
     await api.end();
     expect(await api.deviceId(), id);
   });
+
+  test('deleting the account ends the session, a refusal keeps it', () async {
+    final calls = <String>[];
+    bool only = true;
+    final api = client((request) async {
+      calls.add('${request.method} ${request.url.path}');
+      return only ? refuse(409, 'CONFLICT') : good({});
+    });
+    await api.start(tokens(1));
+    final identity = FakeIdentity();
+    final auth = ApiAuth(api, identity);
+    await expectLater(auth.deleteAccount(), throwsA(isA<ApiException>()));
+    expect(api.session.value, isNotNull);
+    expect(identity.forgotten, 0);
+
+    only = false;
+    await auth.deleteAccount();
+    expect(calls.last, 'DELETE /v1/profile/me');
+    expect(identity.forgotten, 1);
+    expect(api.session.value, isNull);
+    expect(store.values['session'], isNull);
+  });
+}
+
+/// Google is unreachable, which must not keep a deleted account signed in.
+class FakeIdentity implements IdentityProvider {
+  int forgotten = 0;
+  @override
+  Future<({String email, String token})> signIn() async =>
+      (email: 'a@nith.ac.in', token: 't');
+  @override
+  Future<void> signOut() async {}
+  @override
+  Future<void> forget() async {
+    forgotten++;
+    throw Exception('down');
+  }
 }

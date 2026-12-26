@@ -48,6 +48,7 @@ void main() {
         "history": "/history?state=loaded",
         "primer": "/scan?state=primer",
         "logout": "/profile?state=logout",
+        "delete-account": "/profile?state=delete",
         "desk": "/admin/desk",
         "admin-events": "/admin/events?state=upcoming",
         "new-event": "/admin/events/new?state=idle",

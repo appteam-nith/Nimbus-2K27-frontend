@@ -147,6 +147,12 @@ class Campus
   Future<void> logout() async {}
 
   @override
+  Future<void> deleteAccount() async {
+    await network.delay();
+    if (network.offline) throw StateError('Offline');
+  }
+
+  @override
   Future<List<Event>> events(DateTime day) async {
     await network.delay();
     sync();

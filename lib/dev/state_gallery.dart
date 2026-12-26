@@ -26,6 +26,7 @@ const previews = <String, String>{
   "1590 · Sign-in · not eligible": "/sign-in?state=rejected",
   "1681 · Camera permission primer": "/scan?state=primer",
   "1734 · Log out confirmation": "/profile?state=logout",
+  "Delete account confirmation": "/profile?state=delete",
   "1783 · Already checked in": "/scan?state=already",
   "1822 · Scanner · locked": "/scan?state=locked",
   "1944 · Check-in pass · enter": "/checkin/showcase?state=enter",

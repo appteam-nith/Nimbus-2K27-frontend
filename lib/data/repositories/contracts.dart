@@ -23,6 +23,9 @@ abstract interface class AuthRepository {
   /// or [SignInCancelled].
   Future<Session> login();
   Future<void> logout();
+
+  /// Deletes the account on the server for good and signs out.
+  Future<void> deleteAccount();
 }
 
 abstract interface class EventsRepository {

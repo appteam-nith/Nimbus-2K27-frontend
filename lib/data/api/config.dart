@@ -16,5 +16,12 @@ const firebaseProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
 /// The *web* OAuth client id from Firebase > Authentication > Google.
 const googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
 
+/// The public pages the Play Store asks for. They live in `docs/`.
+const privacyUrl = String.fromEnvironment(
+  'PRIVACY_URL',
+  defaultValue:
+      'https://appteam-nith.github.io/Nimbus-2K27-frontend/privacy.html',
+);
+
 /// The API connection, or null when the app runs on demo data.
 final apiProvider = Provider<ApiClient?>((ref) => null);

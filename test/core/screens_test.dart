@@ -117,6 +117,15 @@ void main() {
     );
     addTearDown(restarted.dispose);
     expect(restarted.read(carbonProvider), isTrue);
+    // Deleting asks first, and a failure keeps the student signed in.
+    final delete = find.text('Delete account');
+    await tester.ensureVisible(delete);
+    await tester.pump();
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CANCEL'));
+    await tester.pumpAndSettle();
+    expect(prefs.getBool('signed'), isTrue);
     final logOut = find.text('LOG OUT');
     await tester.ensureVisible(logOut);
     await tester.pump();
