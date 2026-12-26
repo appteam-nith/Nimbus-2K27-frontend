@@ -5,6 +5,7 @@ import 'package:nimbus/app.dart';
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/api/store.dart';
+import 'package:nimbus/data/updates.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nimbus/core/theme/theme_mode.dart';
 
@@ -30,4 +31,9 @@ Future<void> main() async {
       child: const Nimbus(),
     ),
   );
+  if (api != null) {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => offerUpdate(messengerKey),
+    );
+  }
 }

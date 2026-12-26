@@ -7,7 +7,7 @@ differently.
 
 | Field | Value |
 |---|---|
-| App name | `Nimbus` |
+| App name | `Nimbus 2K27` |
 | Icon | `icon.png` (512 x 512) |
 | Feature graphic | `banner.png` (1024 x 500) |
 | Phone screenshots | `screenshots/`, 1 to 8 in order. They show demo data |
@@ -102,3 +102,6 @@ Delete account, the terms, the privacy policy and "Report a problem" are at the 
 ## Every new upload
 
 Raise the number after `+` in `version:` in `pubspec.yaml`. Play Console refuses a number it already has.
+
+After the release, the app offers the new version when it opens (`lib/data/updates.dart`). The student taps Update, it
+downloads in the background, and RESTART installs it. This works only for an app installed from the Play Store.

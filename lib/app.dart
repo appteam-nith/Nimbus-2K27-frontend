@@ -7,6 +7,9 @@ import 'package:nimbus/core/theme/theme_mode.dart';
 import 'package:nimbus/core/motion/motion.dart';
 import 'package:nimbus/router/app_router.dart';
 
+/// Shows messages that do not belong to one page.
+final messengerKey = GlobalKey<ScaffoldMessengerState>();
+
 class Nimbus extends ConsumerWidget {
   const Nimbus({super.key});
   @override
@@ -19,6 +22,7 @@ class Nimbus extends ConsumerWidget {
     ),
     debugShowCheckedModeBanner: false,
     title: 'Nimbus',
+    scaffoldMessengerKey: messengerKey,
     theme: NimbusTheme.build(false),
     darkTheme: NimbusTheme.build(true),
     themeMode: ref.watch(carbonProvider) ? ThemeMode.dark : ThemeMode.light,
