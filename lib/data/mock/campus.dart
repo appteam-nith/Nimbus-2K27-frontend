@@ -196,7 +196,7 @@ class Campus
   }
 
   @override
-  Future<AppData> bootstrap() async {
+  Future<AppData> bootstrap([Set<Part> parts = const {...Part.values}]) async {
     sync();
     return AppData(
       student: student,
@@ -233,6 +233,15 @@ class Campus
   Future<List<Attendee>> guests(String eventId) async {
     await network.delay();
     return guestList;
+  }
+
+  @override
+  Future<({int total, List<Attendee> latest})> latestGuests(
+    String eventId, {
+    int seen = 0,
+  }) async {
+    final all = await guests(eventId);
+    return (total: all.length, latest: all.take(4).toList());
   }
 
   @override

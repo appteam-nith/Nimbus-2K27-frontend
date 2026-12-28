@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/models/models.dart';
@@ -40,13 +42,8 @@ class ApiRepository
         tier: _tier(e['pointTier']),
       );
 
-  Future<List<Event>>? _loading;
-
-  /// Every published event. Calls made at the same time share one request.
-  Future<List<Event>> _events() =>
-      _loading ??= _loadEvents().whenComplete(() => _loading = null);
-
-  Future<List<Event>> _loadEvents() async {
+  /// Every published event.
+  Future<List<Event>> _events() async {
     final events = <Event>[];
     String? cursor;
     do {
@@ -119,6 +116,7 @@ class ApiRepository
   static User _user(Json p, Json students, List<LeaderEntry> clubs) {
     final details = p['studentProfile'] as Json?;
     final year = details?['yearOfStudy'];
+    final places = {for (final (i, c) in clubs.indexed) c.name: i + 1};
     return (
       name: p['name'] as String? ?? '',
       roll: details?['rollNumber'] as String? ?? '',
@@ -132,7 +130,7 @@ class ApiRepository
       clubs: [
         for (final m in (p['memberships'] as List).cast<Json>())
           if (m['club'] case {'name': final String name})
-            (name: name, rank: 1 + clubs.indexWhere((c) => c.name == name)),
+            (name: name, rank: places[name] ?? 0),
       ],
     );
   }
@@ -161,33 +159,61 @@ class ApiRepository
     return records;
   }
 
+  /// Waits for all of them. The first error comes through as it is, so that a
+  /// lost connection still counts as one.
+  static Future<(A, B, C, D, E, F)> _together<A, B, C, D, E, F>(
+    Future<A> a,
+    Future<B> b,
+    Future<C> c,
+    Future<D> d,
+    Future<E> e,
+    Future<F> f,
+  ) async {
+    await Future.wait([a, b, c, d, e, f]);
+    return (await a, await b, await c, await d, await e, await f);
+  }
+
   @override
-  Future<AppData> bootstrap() async {
+  Future<AppData> bootstrap([Set<Part> parts = const {...Part.values}]) async {
     final admin = api.session.value?.admin ?? false;
-    final answers = await Future.wait<Object>([
-      api.get('/profile/me?limit=50'),
-      _board('students'),
-      leaders(true),
-      _events(),
-      pendingFeedback(),
-      if (admin) _managed(),
-    ]);
-    final profile = answers[0] as Json, students = answers[1] as Json;
-    final clubs = answers[2] as List<LeaderEntry>;
-    final events = answers[3] as List<Event>;
+    Future<T?> load<T>(bool wanted, Future<T> Function() ask) =>
+        wanted ? ask() : Future.value();
+    final points = parts.contains(Part.points);
+    final (
+      profile,
+      students,
+      board,
+      loaded,
+      feedback,
+      managed,
+    ) = await _together(
+      load(points, () => api.get('/profile/me?limit=50')),
+      load(points, () => _board('students')),
+      // The profile shows the places of the student's clubs.
+      load(points || parts.contains(Part.clubs), () => leaders(true)),
+      load(parts.contains(Part.events), _events),
+      load(parts.contains(Part.feedback), pendingFeedback),
+      load(admin && parts.contains(Part.managed), _managed),
+    );
+    final clubs = board ?? const <LeaderEntry>[];
+    final events = loaded ?? const <Event>[];
     return AppData(
-      student: _user(profile, students, clubs),
-      ranking: _items(students).map(_leader).toList(),
-      rankingTotal: (students['pagination'] as Json)['total'] as int,
+      student: points
+          ? _user(profile!, students!, clubs)
+          : AppData.empty.student,
+      ranking: points ? _items(students!).map(_leader).toList() : const [],
+      rankingTotal: points
+          ? (students!['pagination'] as Json)['total'] as int
+          : null,
       clubs: clubs,
-      history: _records(profile),
-      managed: admin ? answers[5] as List<Event> : const [],
+      history: points ? _records(profile!) : const [],
+      managed: managed ?? const [],
       events: events,
       confirmed: {
         for (final e in events)
           if (e.markedAt != null) e.id,
       },
-      feedback: answers[4] as List<Event>,
+      feedback: feedback ?? const [],
       updatedAt: DateTime.now(),
     );
   }
@@ -253,24 +279,67 @@ class ApiRepository
 
   @override
   Future<List<Attendee>> guests(String eventId) async {
-    final guests = <Attendee>[];
-    bool more;
-    do {
-      final data = await api.get(
-        '/events/$eventId/attendance?limit=100&offset=${guests.length}',
+    final pages = await _pages('/events/$eventId/attendance');
+    return [
+      for (final page in pages.reversed)
+        for (final item in _items(page).reversed) _guest(item),
+    ];
+  }
+
+  static Attendee _guest(Json item) {
+    final user = item['user'] as Json;
+    return (
+      id: user['id'] as String,
+      name: user['name'] as String? ?? '',
+      roll: user['rollNumber'] as String? ?? user['email'] as String,
+      time: clockLabel(_time(item['markedAt'])),
+    );
+  }
+
+  /// Every page of [path]. The first answer tells how many there are, so the
+  /// others do not wait for each other. They come a few at a time to leave the
+  /// server room for everyone else.
+  Future<List<Json>> _pages(String path) async {
+    const size = 100, together = 4;
+    Future<Json> page(int offset) =>
+        api.get('$path?limit=$size&offset=$offset');
+    final pages = [await page(0)];
+    final total = (pages.first['pagination'] as Json)['total'] as int;
+    for (var from = size; from < total; from += size * together) {
+      pages.addAll(
+        await Future.wait([
+          for (var i = 0; i < together; i++)
+            if (from + size * i < total) page(from + size * i),
+        ]),
       );
-      for (final item in _items(data)) {
-        final user = item['user'] as Json;
-        guests.add((
-          id: user['id'] as String,
-          name: user['name'] as String? ?? '',
-          roll: user['rollNumber'] as String? ?? user['email'] as String,
-          time: clockLabel(_time(item['markedAt'])),
-        ));
-      }
-      more = (data['pagination'] as Json)['hasMore'] as bool;
-    } while (more);
-    return guests.reversed.toList();
+    }
+    return pages;
+  }
+
+  @override
+  Future<({int total, List<Attendee> latest})> latestGuests(
+    String eventId, {
+    int seen = 0,
+  }) async {
+    // The server sends the oldest first, so the newest are on the last page.
+    const shown = 4, size = 50;
+    var offset = max(0, seen - shown), total = 0;
+    List<Json> items = const [];
+    // The second request is for when many checked in since [seen].
+    for (var i = 0; i < 2; i++) {
+      final data = await api.get(
+        '/events/$eventId/attendance?limit=$size&offset=$offset',
+      );
+      items = _items(data);
+      total = (data['pagination'] as Json)['total'] as int;
+      final last = max(0, total - shown);
+      if (offset <= last && offset + items.length >= total) break;
+      offset = last;
+    }
+    return (
+      total: total,
+      latest: items.reversed.take(shown).map(_guest).toList(),
+    );
   }
 
   @override
@@ -385,28 +454,22 @@ class ApiRepository
   Future<({Account account, int points, List<PointsEntry> entries})> account(
     String id,
   ) async {
-    final entries = <PointsEntry>[];
-    Json data;
-    do {
-      data = await api.get(
-        '/admin/users/$id/points?limit=100&offset=${entries.length}',
-      );
-      for (final e in _items(data)) {
-        final reason = (e['reason'] as String).replaceAll('_', ' ');
-        entries.add((
-          id: e['id'] as String,
-          amount: e['amount'] as int,
-          title: (e['event'] as Json?)?['title'] as String? ?? 'Points',
-          reason: reason,
-          at: _time(e['createdAt']),
-          reversible: e['reversible'] as bool,
-        ));
-      }
-    } while ((data['pagination'] as Json)['hasMore'] as bool);
+    final pages = await _pages('/admin/users/$id/points');
     return (
-      account: _account(data['user'] as Json),
-      points: data['totalPoints'] as int,
-      entries: entries,
+      account: _account(pages.first['user'] as Json),
+      points: pages.first['totalPoints'] as int,
+      entries: [
+        for (final page in pages)
+          for (final e in _items(page))
+            (
+              id: e['id'] as String,
+              amount: e['amount'] as int,
+              title: (e['event'] as Json?)?['title'] as String? ?? 'Points',
+              reason: (e['reason'] as String).replaceAll('_', ' '),
+              at: _time(e['createdAt']),
+              reversible: e['reversible'] as bool,
+            ),
+      ],
     );
   }
 

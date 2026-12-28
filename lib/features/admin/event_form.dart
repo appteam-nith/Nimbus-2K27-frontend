@@ -12,6 +12,7 @@ import 'package:nimbus/data/clock.dart';
 import 'package:nimbus/data/mock/fixtures.dart' show live, schedule;
 import 'package:nimbus/data/repositories/contracts.dart';
 import 'package:nimbus/data/session.dart';
+import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/features/admin/desk.dart';
 import 'package:nimbus/features/admin/event_time.dart';
@@ -19,6 +20,8 @@ import 'package:nimbus/features/admin/shell.dart';
 import 'package:nimbus/features/team/pick_club.dart';
 import 'package:nimbus/core/widgets/confirm.dart';
 import 'package:nimbus/core/widgets/input.dart';
+
+final _dash = RegExp('[–-]'), _period = RegExp(r'[aApP][mM]$');
 
 class EventForm extends ConsumerStatefulWidget {
   const EventForm(this.variant, {super.key, this.edit});
@@ -74,16 +77,13 @@ class _EventForm extends ConsumerState<EventForm> {
       snack('Choose the club that runs it.');
       return;
     }
-    final times = strings.last
-        .split(RegExp('[–-]'))
-        .map((t) => t.trim())
-        .toList();
+    final times = strings.last.split(_dash).map((t) => t.trim()).toList();
     if (times.length != 2 || times.any((part) => part.isEmpty)) {
       snack('Enter a start and end time.');
       return;
     }
     String label(String time, String period) =>
-        RegExp(r'[aApP][mM]$').hasMatch(time) ? time : '$time $period';
+        _period.hasMatch(time) ? time : '$time $period';
     final start = label(times.first, 'AM'), end = label(times.last, 'PM');
     final problem = timeError(start, end);
     if (problem != null) {
@@ -122,7 +122,10 @@ class _EventForm extends ConsumerState<EventForm> {
     } finally {
       if (mounted) setState(() => saving = false);
     }
-    await ref.read(appDataProvider.notifier).refresh();
+    await ref.read(appDataProvider.notifier).refresh(const {
+      Part.events,
+      Part.managed,
+    });
     if (!mounted) return;
     if (status == Status.live) {
       context.go('${manage(saved)}/published');
@@ -147,7 +150,10 @@ class _EventForm extends ConsumerState<EventForm> {
       () => ref.read(adminRepositoryProvider).closeEvent(e.id, cancel: true),
     );
     if (!done) return;
-    await ref.read(appDataProvider.notifier).refresh();
+    await ref.read(appDataProvider.notifier).refresh(const {
+      Part.events,
+      Part.managed,
+    });
     if (mounted) context.go('/admin/events?state=past');
   }
 
@@ -200,7 +206,7 @@ class _EventForm extends ConsumerState<EventForm> {
   }
 
   Future<String?> pickTimes() async {
-    final parts = values[3].text.split(RegExp('[–-]')).map((t) => t.trim());
+    final parts = values[3].text.split(_dash).map((t) => t.trim());
     final start = await showTimePicker(
       context: context,
       initialTime:

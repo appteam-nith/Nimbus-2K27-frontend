@@ -109,6 +109,57 @@ void main() {
     expect(paths, ['/v1/events', '/v1/events/e9/publish']);
   });
 
+  group('the attendees', () {
+    late List<String> asked;
+    late int total;
+    late ApiRepository repository;
+    setUp(() {
+      asked = [];
+      repository = ApiRepository(
+        connect((request) async {
+          final query = request.url.queryParameters;
+          asked.add('${query['offset']}');
+          final offset = int.parse(query['offset']!);
+          final limit = int.parse(query['limit']!);
+          return good({
+            'items': [
+              for (int i = offset; i < total && i < offset + limit; i++)
+                {
+                  'markedAt': '2027-01-05T10:00:00.000Z',
+                  'user': {'id': '$i', 'name': 'S$i', 'rollNumber': 'R$i'},
+                },
+            ],
+            'pagination': {'total': total, 'hasMore': offset + limit < total},
+          });
+        }),
+      );
+    });
+
+    test('all pages arrive in order, newest first', () async {
+      for (total in [0, 1, 100, 101, 730]) {
+        final guests = await repository.guests('e1');
+        expect(guests.map((g) => g.id), [
+          for (int i = total - 1; i >= 0; i--) '$i',
+        ]);
+      }
+    });
+
+    test('the live page asks for the last few only', () async {
+      total = 600;
+      final first = await repository.latestGuests('e1');
+      expect(first.total, 600);
+      expect(first.latest.map((g) => g.id), ['599', '598', '597', '596']);
+      expect(asked, ['0', '596']);
+      asked.clear();
+      total = 603;
+      final next = await repository.latestGuests('e1', seen: 600);
+      expect(next.latest.first.id, '602');
+      expect(asked, ['596']);
+      total = 0;
+      expect((await repository.latestGuests('e1', seen: 9)).latest, isEmpty);
+    });
+  });
+
   group('the QR code', () {
     late Duration time;
     late List<String> calls;

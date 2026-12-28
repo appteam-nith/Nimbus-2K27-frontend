@@ -61,6 +61,13 @@ abstract interface class AdminRepository {
   /// Everyone who checked in to [eventId], newest first.
   Future<List<Attendee>> guests(String eventId);
 
+  /// How many checked in to [eventId], and the last few of them, newest
+  /// first. [seen] is the number known so far, which saves a request.
+  Future<({int total, List<Attendee> latest})> latestGuests(
+    String eventId, {
+    int seen = 0,
+  });
+
   /// Creates an event when its id is empty, or edits it. A draft stays hidden
   /// from students. [Status.live] publishes it. Returns it with its id.
   /// Throws [SavedAsDraft] when it was created but not published.
@@ -142,8 +149,8 @@ abstract interface class QrRepository {
 }
 
 abstract interface class BootstrapRepository {
-  /// One call that returns everything the tabs show. The app calls it at
-  /// launch, after sign-in and after every change. Build it from several
-  /// endpoints or from one.
-  Future<AppData> bootstrap();
+  /// What the tabs show. The app asks for everything at launch and after
+  /// sign-in, and only for the changed [parts] after a change. The rest of the
+  /// answer is then ignored. Build it from several endpoints or from one.
+  Future<AppData> bootstrap([Set<Part> parts = const {...Part.values}]);
 }
