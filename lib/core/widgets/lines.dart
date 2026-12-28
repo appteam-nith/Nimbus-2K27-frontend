@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+import 'dart:ui' show PointMode;
+
 import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
@@ -26,20 +29,37 @@ class _Dashes extends CustomPainter {
   _Dashes(this.color, this.solid, this.dots);
   final Color color;
   final bool solid, dots;
+
+  /// The dashes for each width, so that a divider is one drawing call.
+  static final _lines = <(double, bool), Float32List>{};
+
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = color;
-    final width = solid
-        ? size.width
-        : dots
-        ? 1.0
-        : 4.0;
-    for (double x = 0; x < size.width; x += width + 3) {
-      canvas.drawRect(
-        Rect.fromLTWH(x, 0, width.clamp(0, size.width - x), 1),
-        paint,
-      );
+    if (solid) {
+      canvas.drawRect(Rect.fromLTWH(0, 0, size.width, 1), paint);
+      return;
     }
+    final key = (size.width, dots);
+    if (_lines.length > 32 && !_lines.containsKey(key)) _lines.clear();
+    canvas.drawRawPoints(
+      PointMode.lines,
+      _lines[key] ??= _dashes(size.width),
+      paint..strokeWidth = 1,
+    );
+  }
+
+  /// The start and end of every dash.
+  Float32List _dashes(double end) {
+    final width = dots ? 1.0 : 4.0;
+    return Float32List.fromList([
+      for (double x = 0; x < end; x += width + 3) ...[
+        x,
+        .5,
+        x + width.clamp(0, end - x),
+        .5,
+      ],
+    ]);
   }
 
   @override
@@ -55,35 +75,40 @@ class LeaderLine extends StatelessWidget {
   final Color? color;
   final double size;
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, bounds) {
-      final width =
-          MediaQuery.textScalerOf(context).scale(size) *
-          .61 *
-          (label.length + value.length);
-      if (width + 20 > bounds.maxWidth) {
-        return Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          runSpacing: 4,
-          children: [
-            InkText(label, size: size),
-            InkText(value, color: color, size: size),
-          ],
-        );
-      }
-      return Row(
-        children: [
-          InkText(label, size: size),
-          const Expanded(
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6),
-              child: DashedDivider(dots: true),
+  Widget build(BuildContext context) {
+    final width =
+        MediaQuery.textScalerOf(context).scale(size) *
+            .61 *
+            (label.length + value.length) +
+        20;
+    // Most lines are short enough for any receipt on this screen. Only the
+    // others need to measure the space they get.
+    if (width <= MediaQuery.sizeOf(context).width * .6) return _line();
+    return LayoutBuilder(
+      builder: (context, bounds) => width <= bounds.maxWidth
+          ? _line()
+          : Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              runSpacing: 4,
+              children: [
+                InkText(label, size: size),
+                InkText(value, color: color, size: size),
+              ],
             ),
-          ),
-          InkText(value, color: color, size: size),
-        ],
-      );
-    },
+    );
+  }
+
+  Widget _line() => Row(
+    children: [
+      InkText(label, size: size),
+      const Expanded(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 6),
+          child: DashedDivider(dots: true),
+        ),
+      ),
+      InkText(value, color: color, size: size),
+    ],
   );
 }
 

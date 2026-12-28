@@ -1,7 +1,20 @@
 import 'package:flutter/painting.dart';
 
+final _edges = <(Size, bool, bool), Path>{};
+final _bands = <Size, Path>{};
+
+/// The path for [key]. The same few sizes come back on every repaint. A page
+/// that keeps changing its size, such as with the keyboard, starts over.
+Path _kept<K>(Map<K, Path> paths, K key, Path Function() make) {
+  if (paths.length > 16 && !paths.containsKey(key)) paths.clear();
+  return paths[key] ??= make();
+}
+
 /// Symmetric teeth with the same pitch on each edge.
-Path receiptEdge(Size size, {bool top = true, bool bottom = true}) {
+Path receiptEdge(Size size, {bool top = true, bool bottom = true}) =>
+    _kept(_edges, (size, top, bottom), () => _edge(size, top, bottom));
+
+Path _edge(Size size, bool top, bool bottom) {
   final w = size.width, h = size.height;
   final count = (w / 11).round().clamp(1, 1000);
   final path = Path()..moveTo(0, top ? 5 : 0);
@@ -29,7 +42,9 @@ Path receiptEdge(Size size, {bool top = true, bool bottom = true}) {
 
 /// Each 5-pixel edge overlaps the solid body by one logical pixel to keep
 /// fractional scroll offsets from exposing the background at the join.
-Path receiptBands(Size size) {
+Path receiptBands(Size size) => _kept(_bands, size, () => _band(size));
+
+Path _band(Size size) {
   final band = Size(size.width, 6);
   return Path()
     ..addPath(receiptEdge(band, bottom: false), Offset.zero)
