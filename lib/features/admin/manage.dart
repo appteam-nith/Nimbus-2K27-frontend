@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:nimbus/core/widgets/confirm.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import 'package:nimbus/data/repositories/providers.dart';
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/clock.dart';
+import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/features/admin/event_time.dart';
 import 'package:nimbus/features/admin/shell.dart';
@@ -28,24 +30,58 @@ class Manage extends ConsumerStatefulWidget {
 
 class _Manage extends ConsumerState<Manage> {
   Timer? timer;
+  late final AppLifecycleListener lifecycle;
   List<Attendee> latest = const [];
+  int total = 0;
+  bool asking = false;
+
+  Event get event =>
+      ref.read(appDataProvider).find(widget.event.id) ?? widget.event;
 
   /// Keeps the check-ins on the screen current while students scan.
   Future<void> loadLatest() async {
+    // On a slow network the last question may still be open.
+    if (asking) return;
+    asking = true;
     try {
-      final guests = await ref
+      final answer = await ref
           .read(adminRepositoryProvider)
-          .guests(widget.event.id);
-      if (mounted) setState(() => latest = guests);
+          .latestGuests(widget.event.id, seen: checkedIn(event));
+      if (mounted && (answer.total != total || latest.isEmpty)) {
+        setState(() {
+          total = answer.total;
+          latest = answer.latest;
+        });
+      }
     } on StateError {
       // Keep the last list.
     } on ApiException {
       // The same.
+    } finally {
+      asking = false;
     }
+  }
+
+  /// Asks every ten seconds while the page is on the screen.
+  void watch() {
+    timer?.cancel();
+    if (ref.read(apiProvider) == null) return;
+    timer = Timer.periodic(const Duration(seconds: 10), (timer) {
+      if (const {
+        Status.draft,
+        Status.ended,
+        Status.cancelled,
+      }.contains(event.status)) {
+        timer.cancel();
+      } else {
+        loadLatest();
+      }
+    });
   }
 
   @override
   void dispose() {
+    lifecycle.dispose();
     timer?.cancel();
     super.dispose();
   }
@@ -54,9 +90,15 @@ class _Manage extends ConsumerState<Manage> {
   void initState() {
     super.initState();
     loadLatest();
-    if (ref.read(apiProvider) != null) {
-      timer = Timer.periodic(const Duration(seconds: 10), (_) => loadLatest());
-    }
+    watch();
+    lifecycle = AppLifecycleListener(
+      onHide: () => timer?.cancel(),
+      onShow: () {
+        if (ref.read(apiProvider) == null) return;
+        loadLatest();
+        watch();
+      },
+    );
     if (['end', 'cancel'].contains(widget.variant)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -88,7 +130,11 @@ class _Manage extends ConsumerState<Manage> {
             ref.read(adminRepositoryProvider).closeEvent(e.id, cancel: cancel),
       );
       if (!done) return;
-      await ref.read(appDataProvider.notifier).refresh();
+      await ref.read(appDataProvider.notifier).refresh(const {
+        Part.events,
+        Part.managed,
+        Part.feedback,
+      });
       if (!mounted) return;
       context.go(cancel ? '/admin/events?state=past' : '${manage(e)}/ended');
     } else if (cancel) {
@@ -96,8 +142,8 @@ class _Manage extends ConsumerState<Manage> {
     }
   }
 
-  /// The list is newer than the event, unless it has not loaded.
-  int checkedIn(Event e) => latest.length > e.count ? latest.length : e.count;
+  /// The total is newer than the event, unless it has not loaded.
+  int checkedIn(Event e) => max(total, e.count);
 
   void snack(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -124,7 +170,10 @@ class _Manage extends ConsumerState<Manage> {
       () => ref.read(adminRepositoryProvider).extendEvent(e, end),
     );
     if (!done) return;
-    await ref.read(appDataProvider.notifier).refresh();
+    await ref.read(appDataProvider.notifier).refresh(const {
+      Part.events,
+      Part.managed,
+    });
     if (mounted) snack('Check-in now closes at $end.');
   }
 
@@ -228,7 +277,7 @@ class _Manage extends ConsumerState<Manage> {
             const Caption('Nobody yet.'),
             gap(12),
           ],
-          for (final person in latest.take(4)) ...[
+          for (final person in latest) ...[
             SizedBox(
               height: 43,
               child: Row(
