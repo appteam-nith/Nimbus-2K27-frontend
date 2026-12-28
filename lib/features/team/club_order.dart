@@ -8,6 +8,7 @@ import 'package:nimbus/core/widgets/input.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/app_data.dart';
+import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/data/repositories/contracts.dart';
 import 'package:nimbus/data/repositories/providers.dart';
@@ -58,7 +59,7 @@ class _ClubOrder extends ConsumerState<ClubOrder> {
     if (await attempt(context, action)) await load();
     if (!mounted) return;
     setState(() => busy = false);
-    await ref.read(appDataProvider.notifier).refresh();
+    await ref.read(appDataProvider.notifier).refresh(const {Part.clubs});
   }
 
   Future<void> add() async {
@@ -113,6 +114,8 @@ class _ClubOrder extends ConsumerState<ClubOrder> {
       SecondaryButton('+ ADD CLUB', busy ? null : add, height: 44),
       gap(6),
     ],
+    itemCount: loading || problem != null ? 0 : clubs.length,
+    itemBuilder: (_, i) => row(i, clubs[i]),
     children: [
       if (loading) ...[
         gap(20),
@@ -121,37 +124,40 @@ class _ClubOrder extends ConsumerState<ClubOrder> {
         Problem(text, () {
           setState(() => loading = true);
           load();
-        })
-      else
-        for (final (i, club) in clubs.indexed) ...[
-          Row(
-            key: ValueKey(club.id),
-            children: [
-              SizedBox(width: 28, child: Caption('${i + 1}', bold: true)),
-              Expanded(child: InkText(club.name)),
-              action(
-                'Move ${club.name} up',
-                arrow(true, i > 0),
-                i == 0
-                    ? null
-                    : () => change(() => team.moveClub(club.id, up: true)),
-              ),
-              action(
-                'Move ${club.name} down',
-                arrow(false, i < clubs.length - 1),
-                i == clubs.length - 1
-                    ? null
-                    : () => change(() => team.moveClub(club.id, up: false)),
-              ),
-              action(
-                'Remove ${club.name}',
-                InkText('×', size: 20, color: context.n.danger),
-                () => remove(club),
-              ),
-            ],
+        }),
+    ],
+  );
+
+  Widget row(int i, ClubItem club) => Column(
+    key: ValueKey(club.id),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        children: [
+          SizedBox(width: 28, child: Caption('${i + 1}', bold: true)),
+          Expanded(child: InkText(club.name)),
+          action(
+            'Move ${club.name} up',
+            arrow(true, i > 0),
+            i == 0
+                ? null
+                : () => change(() => team.moveClub(club.id, up: true)),
           ),
-          const DashedDivider(),
+          action(
+            'Move ${club.name} down',
+            arrow(false, i < clubs.length - 1),
+            i == clubs.length - 1
+                ? null
+                : () => change(() => team.moveClub(club.id, up: false)),
+          ),
+          action(
+            'Remove ${club.name}',
+            InkText('×', size: 20, color: context.n.danger),
+            () => remove(club),
+          ),
         ],
+      ),
+      const DashedDivider(),
     ],
   );
 }

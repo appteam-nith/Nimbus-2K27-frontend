@@ -11,6 +11,7 @@ import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/data/repositories/contracts.dart';
 import 'package:nimbus/data/repositories/providers.dart';
 import 'package:nimbus/data/session.dart';
+import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/time.dart';
 import 'package:nimbus/features/admin/shell.dart';
 import 'package:nimbus/features/team/accounts.dart';
@@ -93,7 +94,9 @@ class _AccountPage extends ConsumerState<AccountPage> {
       'REVERSE POINTS',
       () => team.reversePoints(entry.id),
     );
-    if (done && mounted) await ref.read(appDataProvider.notifier).refresh();
+    if (done && mounted) {
+      await ref.read(appDataProvider.notifier).refresh(const {Part.points});
+    }
   }
 
   @override
@@ -103,6 +106,8 @@ class _AccountPage extends ConsumerState<AccountPage> {
       body: Slip(
         backInset: 10,
         minHeight: 756,
+        itemCount: data?.entries.length ?? 0,
+        itemBuilder: (_, i) => line(data!.entries[i]),
         children: [
           BackLink(() => back(context, '/admin/team/users'), inset: 10),
           if (data == null)
@@ -142,7 +147,6 @@ class _AccountPage extends ConsumerState<AccountPage> {
             const Caption('POINTS HISTORY', bold: true),
             gap(8),
             if (data.entries.isEmpty) const Caption('No points yet.'),
-            for (final entry in data.entries) line(entry),
           ],
         ],
       ),
