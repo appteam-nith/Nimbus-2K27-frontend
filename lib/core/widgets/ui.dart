@@ -20,12 +20,14 @@ class NimbusLogo extends StatelessWidget {
   final double width;
   final Color? color;
   @override
-  Widget build(BuildContext context) => SvgPicture.asset(
-    'assets/images/nimbus_logo.svg',
-    width: width,
-    height: width * 94.173 / 84,
-    colorFilter: ColorFilter.mode(color ?? context.n.ink, BlendMode.srcIn),
-    semanticsLabel: 'Nimbus',
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: SvgPicture.asset(
+      'assets/images/nimbus_logo.svg',
+      width: width,
+      height: width * 94.173 / 84,
+      colorFilter: ColorFilter.mode(color ?? context.n.ink, BlendMode.srcIn),
+      semanticsLabel: 'Nimbus',
+    ),
   );
 }
 
@@ -60,20 +62,23 @@ class Barcode extends StatelessWidget {
   final double width, height;
   final Color? color;
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: Size(width, height),
-    painter: _Barcode(color ?? context.n.ink.withValues(alpha: .6)),
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      size: Size(width, height),
+      painter: _Barcode(color ?? context.n.ink.withValues(alpha: .6)),
+    ),
   );
 }
 
 class _Barcode extends CustomPainter {
   _Barcode(this.color);
   final Color color;
+  static const _bars = [0, 3, 5, 8];
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = color;
     for (double x = 0; x < size.width; x += 10) {
-      for (final offset in [0, 3, 5, 8]) {
+      for (final offset in _bars) {
         canvas.drawRect(
           Rect.fromLTWH(x + offset, 0, offset == 0 ? 2 : 1, size.height),
           paint,
@@ -98,6 +103,10 @@ class Slip extends StatefulWidget {
     this.header = const [],
     this.bottom = const [],
     this.tail = const [],
+    this.itemCount = 0,
+    this.itemBuilder,
+    this.itemsKey,
+    this.after = const [],
     this.onEnd,
   });
 
@@ -105,9 +114,19 @@ class Slip extends StatefulWidget {
   /// scroll between them, and [tail] (the closing line, barcode and thanks)
   /// scrolls along after the last child. When the content is short, the tail
   /// sits at the foot of the receipt instead of right after the last child.
-  /// [onEnd] fires while the scroll is near its end, for endless lists.
+  /// [onEnd] fires when the scroll gets near its end, for endless lists. It
+  /// fires again when the list has grown or the user scrolls once more.
   final List<Widget> children, footer, header, bottom, tail;
   final VoidCallback? onEnd;
+
+  /// A long list goes here and not into [children]. Only the rows on the
+  /// screen are built. The rows come after [children], and [after] follows
+  /// them. They fade in when [itemsKey] changes. They cannot be used together
+  /// with [footer].
+  final int itemCount;
+  final IndexedWidgetBuilder? itemBuilder;
+  final Object? itemsKey;
+  final List<Widget> after;
   final bool? printed;
   final double minHeight, backInset;
   final bool square;
@@ -142,18 +161,8 @@ class _SlipState extends State<Slip> {
       :backInset,
       :square,
     ) = widget;
+    assert(footer.isEmpty || widget.itemBuilder == null);
     final top = MediaQuery.paddingOf(context).top.clamp(44, 100).toDouble();
-    final paper = AnimatedSlide(
-      duration: Motion.print,
-      curve: const Cubic(.18, .82, .24, 1),
-      offset: printed == false ? const Offset(0, -1.2) : Offset.zero,
-      child: ReceiptPaper(
-        scrollable: true,
-        jaggedTop: !square,
-        jaggedBottom: !square,
-        child: _Printed(minHeight, backInset, [...children, ...tail]),
-      ),
-    );
     if (footer.isNotEmpty) {
       // A receipt with buttons below it keeps its own height and scrolls
       // together with those buttons.
@@ -163,7 +172,25 @@ class _SlipState extends State<Slip> {
             padding: EdgeInsets.fromLTRB(11, top, 11, 130),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [paper, ...footer],
+              children: [
+                AnimatedSlide(
+                  duration: Motion.print,
+                  curve: const Cubic(.18, .82, .24, 1),
+                  offset: printed == false
+                      ? const Offset(0, -1.2)
+                      : Offset.zero,
+                  child: ReceiptPaper(
+                    scrollable: true,
+                    jaggedTop: !square,
+                    jaggedBottom: !square,
+                    child: _Printed(minHeight, backInset, [
+                      ...children,
+                      ...tail,
+                    ]),
+                  ),
+                ),
+                ...footer,
+              ],
             ),
           ),
         ),
@@ -195,11 +222,12 @@ class _SlipState extends State<Slip> {
                   return _Scroller(
                     top: 18 - backInset,
                     bottom: 12,
+                    onEnd: onEnd,
+                    list: widget,
+                    after: [...widget.after, ...tail, part(bottomKey, bottom)],
                     children: [
                       part(headerKey, header),
                       part(childrenKey, children),
-                      ...tail,
-                      part(bottomKey, bottom),
                     ],
                   );
                 }
@@ -217,6 +245,8 @@ class _SlipState extends State<Slip> {
                         bottom: bottom.isEmpty ? 12 : 0,
                         onEnd: onEnd,
                         tail: tail,
+                        list: widget,
+                        after: widget.after,
                         children: [part(childrenKey, children)],
                       ),
                     ),
@@ -243,11 +273,14 @@ class _Scroller extends StatefulWidget {
     required this.top,
     required this.bottom,
     required this.children,
+    required this.list,
+    required this.after,
     this.tail = const [],
     this.onEnd,
   });
   final double top, bottom;
-  final List<Widget> children, tail;
+  final List<Widget> children, after, tail;
+  final Slip list;
   final VoidCallback? onEnd;
   @override
   State<_Scroller> createState() => _ScrollerState();
@@ -261,9 +294,16 @@ class _ScrollerState extends State<_Scroller> {
     super.dispose();
   }
 
+  /// The length of the list when [_Scroller.onEnd] last ran. One scroll sends
+  /// many updates, and each of them would ask for the next page again.
+  double? asked;
+
   bool update(ScrollMetrics m) {
     metrics.value = m;
-    if (widget.onEnd != null && m.extentAfter < 240) {
+    if (widget.onEnd != null &&
+        m.extentAfter < 240 &&
+        m.maxScrollExtent != asked) {
+      asked = m.maxScrollExtent;
       Future.microtask(() {
         if (mounted) widget.onEnd?.call();
       });
@@ -274,47 +314,98 @@ class _ScrollerState extends State<_Scroller> {
   @override
   Widget build(BuildContext context) => Stack(
     children: [
-      NotificationListener<ScrollMetricsNotification>(
-        onNotification: (n) => update(n.metrics),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (n) => n.depth == 0 ? update(n.metrics) : false,
-          child: CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(21, widget.top, 21, 0),
-                sliver: SliverToBoxAdapter(
-                  child: RepaintBoundary(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: widget.children,
+      // Scrolling repaints the list and not the paper around it.
+      RepaintBoundary(
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (n) => update(n.metrics),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              if (n.depth != 0) return false;
+              // A new scroll may try again after a page did not load.
+              if (n is ScrollStartNotification) asked = null;
+              return update(n.metrics);
+            },
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(21, widget.top, 21, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: RepaintBoundary(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: widget.children,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(21, 0, 21, widget.bottom),
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: widget.tail,
+                if (widget.list.itemBuilder case final build?)
+                  _Appear(
+                    key: ValueKey(widget.list.itemsKey),
+                    sliver: SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 21),
+                      sliver: SliverList.builder(
+                        itemCount: widget.list.itemCount,
+                        itemBuilder: build,
+                      ),
+                    ),
+                  ),
+                if (widget.after.isNotEmpty)
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 21),
+                    sliver: SliverToBoxAdapter(
+                      child: RepaintBoundary(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: widget.after,
+                        ),
+                      ),
+                    ),
+                  ),
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(21, 0, 21, widget.bottom),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: widget.tail,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-      Positioned.fill(
+      Positioned(
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 10,
         child: IgnorePointer(
-          child: CustomPaint(painter: _Marker(metrics, context.n.ink)),
+          child: RepaintBoundary(
+            child: CustomPaint(painter: _Marker(metrics, context.n.ink)),
+          ),
         ),
       ),
     ],
+  );
+}
+
+/// Fades a list in once. Pages do not fade, so [SliverOpacity] costs nothing
+/// after that.
+class _Appear extends StatelessWidget {
+  const _Appear({super.key, required this.sliver});
+  final Widget sliver;
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: Motion.toggle,
+    builder: (_, value, child) => SliverOpacity(opacity: value, sliver: child),
+    child: sliver,
   );
 }
 

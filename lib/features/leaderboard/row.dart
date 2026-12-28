@@ -51,23 +51,12 @@ class RankRow extends StatelessWidget {
                     if (!club)
                       Align(
                         alignment: Alignment.centerLeft,
-                        // Scaling one solid bar only moves a cached layer,
-                        // so the rise needs no repaint of the rows.
-                        child: SizedBox(
-                          width: 220 * entry.points / 560,
-                          height: 4,
-                          child: AnimatedBuilder(
-                            animation: progress,
-                            child: ColoredBox(color: context.n.ink),
-                            builder: (_, bar) => Transform(
-                              alignment: Alignment.centerLeft,
-                              transform: Matrix4.diagonal3Values(
-                                progress.value,
-                                1,
-                                1,
-                              ),
-                              child: bar,
-                            ),
+                        // Only the bar repaints while it grows. No widget
+                        // is built again.
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            size: Size(220 * entry.points / 560, 4),
+                            painter: _Bar(progress, context.n.ink),
                           ),
                         ),
                       ),
@@ -81,4 +70,19 @@ class RankRow extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _Bar extends CustomPainter {
+  _Bar(this.progress, this.color) : super(repaint: progress);
+  final Animation<double> progress;
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    Rect.fromLTWH(0, 0, size.width * progress.value, size.height),
+    Paint()..color = color,
+  );
+
+  @override
+  bool shouldRepaint(_Bar old) =>
+      old.color != color || old.progress != progress;
 }

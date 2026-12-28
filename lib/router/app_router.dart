@@ -238,7 +238,8 @@ class EventPage extends ConsumerStatefulWidget {
 }
 
 class _Details extends ConsumerState<EventPage> {
-  late bool loading = widget.state.isEmpty;
+  /// The demo shows how the page loads. The real event is already here.
+  late bool loading = widget.state.isEmpty && ref.read(apiProvider) == null;
   @override
   void initState() {
     super.initState();

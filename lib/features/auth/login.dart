@@ -7,7 +7,6 @@ import 'package:nimbus/core/motion/motion.dart';
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/clock.dart';
-import 'package:nimbus/data/mock/campus.dart';
 import 'package:nimbus/data/mock/fixtures.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/data/repositories/contracts.dart';
@@ -30,8 +29,8 @@ class _Login extends ConsumerState<Login> {
 
   Future<void> login({bool admin = false, bool appTeam = false}) async {
     if (state.isEmpty || state == 'offline') {
-      ref.read(campusProvider)
-        ..admin = admin
+      ref.read(demoProvider)
+        ?..admin = admin
         ..appTeam = appTeam;
     }
     if (state == 'rejected') {
@@ -56,7 +55,9 @@ class _Login extends ConsumerState<Login> {
         session = result;
         state = 'success';
       });
-      await Future<void>.delayed(Motion.beat);
+      if (ref.read(apiProvider) == null) {
+        await Future<void>.delayed(Motion.beat);
+      }
       if (mounted) await enter();
     } on SignInCancelled {
       if (mounted) setState(() => state = '');

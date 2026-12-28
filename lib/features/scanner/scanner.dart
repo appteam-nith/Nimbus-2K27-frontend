@@ -177,6 +177,11 @@ class Scanner extends StatelessWidget {
 class _Brackets extends CustomPainter {
   _Brackets(this.color);
   final Color color;
+  static final _corner = Path()
+    ..moveTo(0, 42)
+    ..lineTo(0, 24)
+    ..quadraticBezierTo(0, 0, 24, 0)
+    ..lineTo(42, 0);
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
@@ -184,14 +189,7 @@ class _Brackets extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 4;
     for (int i = 0; i < 4; i++) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(0, 42)
-          ..lineTo(0, 24)
-          ..quadraticBezierTo(0, 0, 24, 0)
-          ..lineTo(42, 0),
-        paint,
-      );
+      canvas.drawPath(_corner, paint);
       canvas.translate(size.width, 0);
       canvas.rotate(1.57079632679);
     }

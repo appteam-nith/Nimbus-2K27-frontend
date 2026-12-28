@@ -12,6 +12,8 @@ final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class Nimbus extends ConsumerWidget {
   const Nimbus({super.key});
+  static final _light = NimbusTheme.build(false),
+      _dark = NimbusTheme.build(true);
   @override
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
     builder: (context, child) => GestureDetector(
@@ -23,8 +25,8 @@ class Nimbus extends ConsumerWidget {
     debugShowCheckedModeBanner: false,
     title: 'Nimbus',
     scaffoldMessengerKey: messengerKey,
-    theme: NimbusTheme.build(false),
-    darkTheme: NimbusTheme.build(true),
+    theme: _light,
+    darkTheme: _dark,
     themeMode: ref.watch(carbonProvider) ? ThemeMode.dark : ThemeMode.light,
     themeAnimationDuration: Motion.theme,
     routerConfig: ref.watch(routerProvider),

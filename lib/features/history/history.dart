@@ -1,14 +1,13 @@
 import 'package:nimbus/data/repositories/providers.dart';
 import 'package:nimbus/data/app_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nimbus/data/mock/campus.dart';
+import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/widgets/ui.dart';
-import 'package:intl/intl.dart';
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/clock.dart';
 import 'package:nimbus/data/time.dart';
@@ -24,8 +23,12 @@ class History extends ConsumerStatefulWidget {
 class _History extends ConsumerState<History> {
   /// Months back from the newest one with a check-in.
   int month = 0;
+  late final demo = ref.read(apiProvider) == null;
+
+  /// What the app already has shows at once. The full list replaces it.
   late bool loading =
-      widget.variant.startsWith('loading') || widget.variant.isEmpty;
+      widget.variant.startsWith('loading') ||
+      widget.variant.isEmpty && (demo || items.isEmpty);
   late bool fetching = widget.variant == 'fetch',
       offline = widget.variant == 'offline';
   late List<Attendance> items = ref.read(appDataProvider).history;
@@ -36,10 +39,9 @@ class _History extends ConsumerState<History> {
   }
 
   Future<void> load() async {
-    final data = ref.read(campusProvider);
     try {
       items = await ref.read(attendanceRepositoryProvider).history();
-      offline = data.network.offline;
+      offline = ref.read(demoProvider)?.network.offline ?? false;
     } on StateError {
       saved();
     } on ApiException {
@@ -50,10 +52,14 @@ class _History extends ConsumerState<History> {
 
   void saved() {
     offline = true;
-    items = ref.read(appDataProvider).history;
+    if (items.isEmpty) items = ref.read(appDataProvider).history;
   }
 
   Future<void> older() async {
+    if (!demo) {
+      setState(() => month++);
+      return;
+    }
     setState(() => fetching = true);
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     if (mounted) {
@@ -76,16 +82,84 @@ class _History extends ConsumerState<History> {
     final open = empty
         ? DateTime(0)
         : months[month.clamp(0, months.length - 1)];
-    final name = DateFormat('MMMM').format(open).toUpperCase();
+    final name = monthLabel(open).toUpperCase();
     final rows = [
       for (final a in items)
         if (a.at.year == open.year && a.at.month == open.month) a,
     ];
+    final listed = !empty && !loading;
     final updated = clockLabel(data.updatedAt ?? ref.watch(nowProvider)());
     return Scaffold(
       body: Slip(
         backInset: 13,
         minHeight: 756,
+        itemCount: listed ? rows.length : 0,
+        itemBuilder: (_, i) {
+          final a = rows[i];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (i == 0 || !sameDay(rows[i - 1].at, a.at)) ...[
+                gap(14),
+                LeaderLine(dayLabel(a.at).toUpperCase(), '', n.muted, 12),
+              ] else
+                const DashedDivider(),
+              gap(12),
+              Row(
+                children: [
+                  Container(
+                    width: 16,
+                    height: 16,
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: n.bg,
+                      border: Border.all(width: 1.5, color: n.ink),
+                    ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: n.ink,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  space(12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: InkText(a.name)),
+                            InkText('+$checkInPoints', color: n.accent),
+                          ],
+                        ),
+                        gap(5),
+                        Caption('${clockLabel(a.at)} · ${a.venue}'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              gap(8),
+            ],
+          );
+        },
+        after: [
+          if (listed) ...[
+            gap(16),
+            if ((widget.variant.isEmpty ||
+                    widget.variant == 'more' ||
+                    fetching) &&
+                month < months.length - 1)
+              SecondaryButton(
+                fetching ? 'LOADING …' : 'LOAD OLDER EVENTS',
+                fetching ? null : older,
+              )
+            else
+              const Caption("Missed it? There's always the next one."),
+          ],
+        ],
         children: [
           BackLink(
             () => context.canPop() ? context.pop() : context.go('/profile'),
@@ -187,63 +261,6 @@ class _History extends ConsumerState<History> {
                 ],
               ),
             ),
-            for (final a in rows) ...[
-              if (rows.indexOf(a) == 0 ||
-                  !sameDay(rows[rows.indexOf(a) - 1].at, a.at)) ...[
-                gap(14),
-                LeaderLine(dayLabel(a.at).toUpperCase(), '', n.muted, 12),
-              ] else
-                const DashedDivider(),
-              gap(12),
-              Row(
-                children: [
-                  Container(
-                    width: 16,
-                    height: 16,
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: n.bg,
-                      border: Border.all(width: 1.5, color: n.ink),
-                    ),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: n.ink,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                  space(12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(child: InkText(a.name)),
-                            InkText('+$checkInPoints', color: n.accent),
-                          ],
-                        ),
-                        gap(5),
-                        Caption('${clockLabel(a.at)} · ${a.venue}'),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              gap(8),
-            ],
-            gap(16),
-            if ((widget.variant.isEmpty ||
-                    widget.variant == 'more' ||
-                    fetching) &&
-                month < months.length - 1)
-              SecondaryButton(
-                fetching ? 'LOADING …' : 'LOAD OLDER EVENTS',
-                fetching ? null : older,
-              )
-            else
-              const Caption("Missed it? There's always the next one."),
           ],
         ],
       ),

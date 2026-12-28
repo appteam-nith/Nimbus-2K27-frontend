@@ -3,6 +3,10 @@ import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/mock/fixtures.dart';
 import 'package:nimbus/data/models/models.dart';
 
+/// Completes when the session kept on this phone is loaded. Null when there is
+/// nothing to wait for.
+final restoredProvider = Provider<Future<void>?>((ref) => null);
+
 /// Who is signed in. The server can end a session at any time, and this then
 /// turns null. The demo always has its student.
 final sessionProvider = NotifierProvider<CurrentSession, Session?>(

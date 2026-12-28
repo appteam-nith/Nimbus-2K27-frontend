@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:nimbus/data/app_data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:nimbus/data/mock/campus.dart';
+import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/repositories/providers.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/features/scanner/primer.dart';
@@ -13,6 +15,17 @@ import 'package:nimbus/features/scanner/result.dart';
 import 'package:nimbus/features/scanner/scanner.dart';
 import 'package:nimbus/router/app_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+
+/// True after the student agreed to use the camera, until the app closes.
+final cameraAllowedProvider = NotifierProvider<CameraAllowed, bool>(
+  CameraAllowed.new,
+);
+
+class CameraAllowed extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void set(bool value) => state = value;
+}
 
 class Capture extends ConsumerStatefulWidget {
   const Capture(this.id, this.variant, {super.key});
@@ -25,6 +38,14 @@ class _Capture extends ConsumerState<Capture> {
   MobileScannerController? controller;
   late bool primer, blocked, torch, locked;
   bool reading = false;
+
+  /// Looks for QR codes only, and reports each one once. Starting the camera
+  /// again makes it forget the last code.
+  static MobileScannerController scanner() => MobileScannerController(
+    formats: const [BarcodeFormat.qrCode],
+    detectionSpeed: DetectionSpeed.noDuplicates,
+  );
+
   late final AppLifecycleListener lifecycle;
   void watchSettings() {
     lifecycle = AppLifecycleListener(
@@ -43,13 +64,15 @@ class _Capture extends ConsumerState<Capture> {
     super.initState();
     watchSettings();
     final state = widget.variant;
-    final campus = ref.read(campusProvider);
     blocked = state == 'blocked';
-    primer = blocked || state == 'primer' || state.isEmpty && !campus.allowed;
+    primer =
+        blocked ||
+        state == 'primer' ||
+        state.isEmpty && !ref.read(cameraAllowedProvider);
     torch = state == 'torch';
     locked = state == 'locked';
     result = Checkin.values.where((v) => v.name == state).firstOrNull;
-    if (!primer && state.isEmpty) controller = MobileScannerController();
+    if (!primer && state.isEmpty) controller = scanner();
   }
 
   @override
@@ -87,10 +110,10 @@ class _Capture extends ConsumerState<Capture> {
     }
     await controller?.dispose();
     if (!mounted) return;
-    ref.read(campusProvider).allowed = true;
+    ref.read(cameraAllowedProvider.notifier).set(true);
     setState(() {
       primer = blocked = false;
-      controller = MobileScannerController();
+      controller = scanner();
     });
   }
 
@@ -107,7 +130,13 @@ class _Capture extends ConsumerState<Capture> {
         .scan(widget.id, payload);
     if (!mounted) return;
     if (outcome == Checkin.success || outcome == Checkin.queued) {
-      await ref.read(appDataProvider.notifier).refresh();
+      // The next page shows the new points. The camera rests meanwhile, with
+      // its last picture on the screen.
+      unawaited(controller?.pause());
+      await ref.read(appDataProvider.notifier).refresh(const {
+        Part.points,
+        Part.events,
+      });
     }
     if (!mounted) return;
     if (outcome == Checkin.success) {
@@ -117,7 +146,12 @@ class _Capture extends ConsumerState<Capture> {
         context.go('/checkin/${widget.id}');
       }
     } else {
-      setState(() => result = outcome);
+      setState(() {
+        result = outcome;
+        // The light goes off with the camera.
+        if (controller != null) torch = false;
+      });
+      unawaited(controller?.pause());
       reading = false;
     }
   }
@@ -131,16 +165,17 @@ class _Capture extends ConsumerState<Capture> {
       close();
       return;
     }
-    ref.read(campusProvider).outcome = Checkin.success;
+    ref.read(demoProvider)?.outcome = Checkin.success;
     setState(() => result = null);
+    unawaited(controller?.start());
   }
 
   @override
   Widget build(BuildContext context) {
     if (primer) return TabShell(0, Primer(allow, close, blocked: blocked));
-    final campus = ref.watch(campusProvider);
-    final event = campus.simulation?.id == widget.id
-        ? campus.simulation!
+    final simulation = ref.watch(demoProvider)?.simulation;
+    final event = simulation?.id == widget.id
+        ? simulation!
         : ref.watch(appDataProvider).find(widget.id) ??
               Event(widget.id, '', '', '');
     return Material(
@@ -162,10 +197,10 @@ class _Capture extends ConsumerState<Capture> {
                 ? null
                 : CameraFeed(controller!, read, () {
                     if (mounted && !blocked) {
-                      ref.read(campusProvider).allowed = false;
+                      ref.read(cameraAllowedProvider.notifier).set(false);
                       setState(() => blocked = primer = true);
                     }
-                  }),
+                  }, active: result == null && !locked),
           ),
           if (result != null)
             TweenAnimationBuilder<double>(

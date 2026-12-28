@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 
+final _spaces = RegExp(r'\s+');
+
 /// `AS` for `Aarav Sharma`.
 String initials(String name) => name
     .trim()
-    .split(RegExp(r'\s+'))
+    .split(_spaces)
     .take(2)
     .map((word) => word.characters.firstOrNull ?? '')
     .join()

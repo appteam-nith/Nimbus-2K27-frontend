@@ -169,18 +169,26 @@ class _Profile extends ConsumerState<Profile> {
             alignment: WrapAlignment.spaceBetween,
             spacing: 16,
             children: [
-              for (final link in [
-                TextLinkButton('Report a problem', report, size: 12),
-                TextLinkButton('Terms', () => openTerms(context), size: 12),
-                TextLinkButton('Privacy policy', openPrivacy, size: 12),
-                TextLinkButton(
-                  deleting ? 'Deleting ...' : 'Delete account',
-                  deleteAccount,
-                  size: 12,
-                  color: n.danger,
-                ),
-              ])
-                IntrinsicWidth(child: link),
+              TextLinkButton('Report a problem', report, size: 12, tight: true),
+              TextLinkButton(
+                'Terms',
+                () => openTerms(context),
+                size: 12,
+                tight: true,
+              ),
+              TextLinkButton(
+                'Privacy policy',
+                openPrivacy,
+                size: 12,
+                tight: true,
+              ),
+              TextLinkButton(
+                deleting ? 'Deleting ...' : 'Delete account',
+                deleteAccount,
+                size: 12,
+                color: n.danger,
+                tight: true,
+              ),
             ],
           ),
         ),

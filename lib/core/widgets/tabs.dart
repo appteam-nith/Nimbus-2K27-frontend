@@ -28,6 +28,10 @@ class ReceiptTabs extends StatefulWidget {
 class _ReceiptTabsState extends State<ReceiptTabs> {
   static const _channel = MethodChannel('nimbus/settings');
   double? _buttons;
+
+  /// What the platform answered for each inset. Every tab builds a new strip,
+  /// so asking again would delay each one.
+  static final _answers = <double, double>{};
   double _seen = -1;
 
   @override
@@ -36,11 +40,16 @@ class _ReceiptTabsState extends State<ReceiptTabs> {
     final system = MediaQuery.viewPaddingOf(context).bottom;
     if (system == _seen) return;
     _seen = system;
+    _buttons = _answers[system];
+    if (_buttons != null) return;
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     final ratio = View.of(context).devicePixelRatio;
     _channel.invokeMethod<int>('buttonsInset').then((px) {
-      if (!mounted || px == null || px < 0) return;
-      setState(() => _buttons = px / ratio);
+      if (px == null || px < 0) return;
+      _answers[system] = px / ratio;
+      if (mounted && system == _seen) {
+        setState(() => _buttons = px / ratio);
+      }
     }, onError: (Object _) {});
   }
 

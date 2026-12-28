@@ -117,6 +117,14 @@ void main() {
     await expectLater(refused.get('/x'), throwsA(isA<ApiException>()));
   });
 
+  test('a large answer is read the same way as a small one', () async {
+    final names = [for (int i = 0; i < 3000; i++) 'Student $i'];
+    final api = client((_) async => good({'items': names}));
+    expect((await api.get('/x'))['items'], names);
+    final page = client((_) async => http.Response('<p>' * 20000, 200));
+    await expectLater(page.get('/x'), throwsStateError);
+  });
+
   test('the device id stays the same', () async {
     final api = client((_) async => good({}));
     final id = await api.deviceId();

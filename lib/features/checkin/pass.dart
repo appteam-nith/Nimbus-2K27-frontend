@@ -24,7 +24,7 @@ class _Print extends ConsumerState<Pass> {
   void initState() {
     super.initState();
     if (!widget.freeze) {
-      Future<void>.delayed(const Duration(milliseconds: 50), () {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() => ready = true);
       });
     }

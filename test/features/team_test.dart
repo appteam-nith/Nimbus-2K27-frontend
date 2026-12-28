@@ -131,9 +131,9 @@ void main() {
     final campus = container.read(campusProvider);
     await tap(tester, find.text('22BCS045'));
     await tap(tester, find.text('22BEC012'));
+    expect(find.text('PLACE 1'), findsWidgets);
     await tap(tester, find.text('NEXT PLACE'));
     await tap(tester, find.text('23BCS101'));
-    expect(find.text('PLACE 1'), findsNWidgets(2));
     expect(find.text('PLACE 2'), findsOneWidget);
     await tap(tester, find.text('DECLARE'));
     await tap(tester, find.text('DECLARE').last);

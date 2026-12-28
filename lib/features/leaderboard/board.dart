@@ -1,7 +1,10 @@
+import 'dart:math';
+
 import 'package:nimbus/data/app_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nimbus/data/mock/campus.dart';
+import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/mock/network.dart';
+import 'package:nimbus/data/repositories/providers.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
@@ -30,28 +33,23 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
   late final progress = animation.drive(CurveTween(curve: Curves.easeOut));
   int generation = 0;
 
-  /// Rows revealed so far. Scrolling near the end reveals the next page. One
-  /// page is taller than any phone, so the first load needs no second fetch.
-  static const page = 40;
-  int shown = page;
+  /// The demo waits the way a slow network would.
+  late final demo = ref.read(apiProvider) == null;
+
+  /// True when the last try to reach the server failed.
+  bool failed = false;
   late bool fetching = widget.variant == 'fetch';
+
+  /// Gets the next page of students near the end of the list.
   Future<void> next() async {
     final data = ref.read(appDataProvider);
-    final loaded = (showClubs ? data.clubs : data.ranking).length;
-    final total = showClubs ? loaded : data.rankingTotal ?? loaded;
-    // Nothing loads while the podium rises: a rebuild would drop frames.
-    if (loading || fetching || shown >= total || !animation.isCompleted) return;
+    final loaded = data.ranking.length;
+    if (showClubs || loading || fetching) return;
+    if (loaded >= (data.rankingTotal ?? loaded)) return;
     final token = generation;
     setState(() => fetching = true);
-    if (shown + page > loaded) {
-      await ref.read(appDataProvider.notifier).moreStudents();
-    }
-    await Future<void>.delayed(Motion.beat);
-    if (!mounted || token != generation) return;
-    setState(() {
-      fetching = false;
-      shown += page;
-    });
+    await ref.read(appDataProvider.notifier).moreStudents();
+    if (mounted && token == generation) setState(() => fetching = false);
   }
 
   bool loading = false;
@@ -65,12 +63,15 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
     final token = ++generation;
     animation.reset();
     setState(() {
-      shown = page;
       fetching = widget.variant == 'fetch';
-      loading = widget.variant.isEmpty || widget.variant.startsWith('loading');
+      loading =
+          widget.variant.startsWith('loading') ||
+          widget.variant.isEmpty &&
+              (demo || ref.read(appDataProvider).updatedAt == null);
     });
+    final fresh = demo ? null : update();
     if (loading) {
-      await Future<void>.delayed(Motion.beat * 2);
+      await (fresh ?? Future<void>.delayed(Motion.beat * 2));
       if (!mounted ||
           token != generation ||
           widget.variant.startsWith('loading')) {
@@ -78,10 +79,16 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
       }
       setState(() => loading = false);
     }
-    await Future<void>.delayed(Motion.hold);
+    if (demo) await Future<void>.delayed(Motion.hold);
     if (mounted && generation == token) {
       await animation.forward();
     }
+  }
+
+  /// Brings the board up to date. What is on the phone shows meanwhile.
+  Future<void> update() async {
+    final reached = await ref.read(appDataProvider.notifier).fresh();
+    if (mounted && failed == reached) setState(() => failed = !reached);
   }
 
   @override
@@ -103,7 +110,9 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
     final data = ref.watch(appDataProvider);
     final entries = showClubs ? data.clubs : data.ranking;
     final updated = clockLabel(data.updatedAt ?? ref.watch(nowProvider)());
-    final pinned = !loading && !(showClubs && widget.variant == 'empty');
+    final blank = showClubs && widget.variant == 'empty';
+    final pinned = !loading && !blank;
+    final ranks = showClubs ? const <int>[] : ranksOf(entries);
     return Slip(
       header: [
         const Caption('ITEMISED BILL · NIMBUS 2K27', tracking: 1),
@@ -118,8 +127,13 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
           height: 34,
           child: Caption(
             widget.variant == 'offline' ||
-                    ref.read(campusProvider).network.mode != NetworkMode.online
-                ? 'OFFLINE · SAVED COPY FROM $updated'
+                    failed ||
+                    demo &&
+                        ref.read(demoProvider)!.network.mode !=
+                            NetworkMode.online
+                ? failed && data.updatedAt == null
+                      ? 'OFFLINE · NOTHING SAVED YET'
+                      : 'OFFLINE · SAVED COPY FROM $updated'
                 : showClubs
                 ? 'Updated $updated'
                 : 'Updated $updated · Points from attendance and event results',
@@ -169,15 +183,38 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
         if (!loading && !showClubs) ...[gap(14), ownRow(), gap(6)],
       ],
       onEnd: next,
-      children: [
-        AnimatedSwitcher(
-          duration: Motion.toggle,
-          child: loading
-              ? skeleton()
-              : KeyedSubtree(key: ValueKey(showClubs), child: content(entries)),
-        ),
+      itemsKey: (showClubs, loading),
+      itemCount: loading || blank ? 0 : max(0, entries.length - 3),
+      itemBuilder: (_, i) => RankRow(
+        entries[i + 3],
+        showClubs ? i + 4 : ranks[i + 3],
+        progress,
+        club: showClubs,
+      ),
+      after: [
+        if (fetching && !loading) ...[
+          gap(12),
+          const Caption('LOADING MORE ...', center: true, bold: true),
+          gap(12),
+        ],
       ],
+      children: [if (loading) skeleton() else if (blank) nothing()],
     );
+  }
+
+  List<LeaderEntry>? _ranked;
+  List<int> _ranks = const [];
+
+  /// The rank of every student. Equal points share a rank, the way the server
+  /// counts: 1, 1, 3.
+  List<int> ranksOf(List<LeaderEntry> entries) {
+    if (identical(entries, _ranked)) return _ranks;
+    _ranked = entries;
+    var rank = 0;
+    return _ranks = [
+      for (final (i, e) in entries.indexed)
+        rank = i > 0 && entries[i - 1].points == e.points ? rank : i + 1,
+    ];
   }
 
   Widget skeleton() => ShimmerController(
@@ -243,59 +280,30 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
       ],
     ),
   );
-  Widget content(List<LeaderEntry> entries) {
-    if (showClubs && widget.variant == 'empty') {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          gap(62),
-          const BlankReceipt(
-            'NO CHECK-INS\nYET.',
-            'Clubs appear here after the first event of the semester is checked in.',
-          ),
-          gap(54),
-          const Caption(
-            'THIS BOARD FILLS UP AS EVENTS HAPPEN',
-            center: true,
-            bold: true,
-          ),
-          gap(12),
-          PrimaryButton(
-            'SEE THIS WEEK’S EVENTS',
-            () => context.go('/events'),
-            height: 48,
-          ),
-          gap(7),
-        ],
-      );
-    }
-    final visible = entries.length.clamp(0, shown);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (int i = 3; i < visible; i++)
-          RankRow(
-            entries[i],
-            showClubs ? i + 1 : rankOf(entries, i),
-            progress,
-            club: showClubs,
-          ),
-        if (fetching) ...[
-          gap(12),
-          const Caption('LOADING MORE ...', center: true, bold: true),
-          gap(12),
-        ],
-      ],
-    );
-  }
 
-  /// Equal points share a rank, the way the server counts: 1, 1, 3.
-  static int rankOf(List<LeaderEntry> entries, int index) {
-    while (index > 0 && entries[index - 1].points == entries[index].points) {
-      index--;
-    }
-    return index + 1;
-  }
+  Widget nothing() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      gap(62),
+      const BlankReceipt(
+        'NO CHECK-INS\nYET.',
+        'Clubs appear here after the first event of the semester is checked in.',
+      ),
+      gap(54),
+      const Caption(
+        'THIS BOARD FILLS UP AS EVENTS HAPPEN',
+        center: true,
+        bold: true,
+      ),
+      gap(12),
+      PrimaryButton(
+        'SEE THIS WEEK’S EVENTS',
+        () => context.go('/events'),
+        height: 48,
+      ),
+      gap(7),
+    ],
+  );
 
   Widget ownRow() {
     final data = ref.watch(appDataProvider);

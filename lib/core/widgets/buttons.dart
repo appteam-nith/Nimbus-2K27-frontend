@@ -112,10 +112,14 @@ class TextLinkButton extends StatelessWidget {
     super.key,
     this.size = 14,
     this.color,
+    this.tight = false,
   });
   final String label;
   final VoidCallback tap;
   final double size;
+
+  /// Only as wide as the label, instead of the whole line.
+  final bool tight;
   final Color? color;
   @override
   Widget build(BuildContext context) => Semantics(
@@ -125,8 +129,11 @@ class TextLinkButton extends StatelessWidget {
       onTap: tap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-        alignment: Alignment.center,
-        child: InkText(label, size: size, color: color, underline: true),
+        child: Center(
+          widthFactor: tight ? 1 : null,
+          heightFactor: tight ? 1 : null,
+          child: InkText(label, size: size, color: color, underline: true),
+        ),
       ),
     ),
   );

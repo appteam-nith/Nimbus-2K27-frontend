@@ -5,6 +5,7 @@ import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nimbus/core/theme/theme_mode.dart';
+import 'package:nimbus/data/api/config.dart';
 
 class ThemeSelector extends ConsumerStatefulWidget {
   const ThemeSelector({super.key, this.preview = false});
@@ -31,7 +32,9 @@ class _Selector extends ConsumerState<ThemeSelector> {
   Future<void> select(bool value) async {
     if (moving != null || ref.read(carbonProvider) == value) return;
     setState(() => moving = value);
-    await Future<void>.delayed(const Duration(milliseconds: 450));
+    if (ref.read(apiProvider) == null) {
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+    }
     if (!mounted) return;
     await ref.read(carbonProvider.notifier).set(value);
     if (mounted) setState(() => moving = null);

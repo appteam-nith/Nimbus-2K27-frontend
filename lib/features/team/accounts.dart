@@ -134,42 +134,9 @@ class _Accounts extends ConsumerState<Accounts> {
         load(more: true);
       }
     },
-    children: [
-      for (final a in accounts) ...[
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => open(a),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
-            child: Row(
-              children: [
-                Avatar(initials(a.name).characters.firstOrNull ?? '?'),
-                space(10),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      InkText(a.name),
-                      gap(3),
-                      Caption(a.club.isEmpty ? a.email : a.club),
-                    ],
-                  ),
-                ),
-                if (!a.active)
-                  Caption('BLOCKED', color: context.n.danger, bold: true)
-                else if (a.role != Role.student)
-                  Caption(
-                    roleLabel(a.role),
-                    color: context.n.accent,
-                    bold: true,
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const DashedDivider(),
-      ],
+    itemCount: accounts.length,
+    itemBuilder: (_, i) => row(accounts[i]),
+    after: [
       if (loading) ...[
         gap(20),
         const Caption('LOADING USERS ...', center: true, bold: true),
@@ -180,6 +147,42 @@ class _Accounts extends ConsumerState<Accounts> {
         gap(65),
         const BlankReceipt('NOBODY\nFOUND.', 'Try another name or role.'),
       ],
+    ],
+    children: const [],
+  );
+
+  Widget row(Account a) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => open(a),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Row(
+            children: [
+              Avatar(initials(a.name).characters.firstOrNull ?? '?'),
+              space(10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkText(a.name),
+                    gap(3),
+                    Caption(a.club.isEmpty ? a.email : a.club),
+                  ],
+                ),
+              ),
+              if (!a.active)
+                Caption('BLOCKED', color: context.n.danger, bold: true)
+              else if (a.role != Role.student)
+                Caption(roleLabel(a.role), color: context.n.accent, bold: true),
+            ],
+          ),
+        ),
+      ),
+      const DashedDivider(),
     ],
   );
 }

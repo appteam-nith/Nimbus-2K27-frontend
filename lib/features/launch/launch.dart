@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nimbus/core/theme/theme_mode.dart';
+import 'package:nimbus/data/app_data.dart';
 import 'package:nimbus/data/session.dart';
 import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
@@ -23,11 +24,19 @@ class _Launch extends ConsumerState<Launch> {
     if (widget.stage.isEmpty) animate();
   }
 
+  /// Starts loading what the first page shows while the logo is on the screen.
+  Future<void> prepare() async {
+    await ref.read(restoredProvider);
+    if (mounted) ref.read(appDataProvider);
+  }
+
   Future<void> animate() async {
+    final ready = prepare();
     await Future<void>.delayed(const Duration(milliseconds: 1300));
     if (!mounted) return;
     setState(() => enlarge = true);
     await Future<void>.delayed(const Duration(milliseconds: 1100));
+    await ready;
     if (mounted) {
       context.go(
         !(ref.read(preferences).getBool('signed') ?? false)

@@ -11,6 +11,8 @@ import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/app_data.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/data/repositories/providers.dart';
+import 'package:nimbus/data/models/app_data.dart';
+import 'package:nimbus/data/search.dart';
 import 'package:nimbus/features/admin/shell.dart';
 
 /// Picks the winners of an ended event from the students who checked in.
@@ -23,7 +25,7 @@ class Winners extends ConsumerStatefulWidget {
 
 class _Winners extends ConsumerState<Winners> {
   final search = TextEditingController();
-  List<Attendee> guests = const [];
+  late final found = AttendeeSearch(() => setState(() {}));
   List<Winner> declared = const [];
 
   /// Attendee ids, best place first. People in one place are a team. New
@@ -40,6 +42,7 @@ class _Winners extends ConsumerState<Winners> {
 
   @override
   void dispose() {
+    found.dispose();
     search.dispose();
     super.dispose();
   }
@@ -53,7 +56,7 @@ class _Winners extends ConsumerState<Winners> {
         admin.guests(widget.event.id),
       ]);
       declared = answers[0] as List<Winner>;
-      guests = answers[1] as List<Attendee>;
+      found.all = answers[1] as List<Attendee>;
       picking = declared.isEmpty;
     } on StateError catch (e) {
       problem = failure(e);
@@ -107,7 +110,9 @@ class _Winners extends ConsumerState<Winners> {
     );
     if (done) {
       await load();
-      if (mounted) await ref.read(appDataProvider.notifier).refresh();
+      if (mounted) {
+        await ref.read(appDataProvider.notifier).refresh(const {Part.points});
+      }
     }
     if (mounted) setState(() => busy = false);
   }
@@ -115,8 +120,12 @@ class _Winners extends ConsumerState<Winners> {
   @override
   Widget build(BuildContext context) {
     final e = widget.event;
+    final AttendeeSearch(all: guests, :results) = found;
     final choose = !loading && problem == null && picking && guests.isNotEmpty;
-    final query = search.text.trim().toLowerCase();
+    final chosen = {
+      for (final (i, ids) in places.indexed)
+        for (final id in ids) id: i + 1,
+    };
     return Slip(
       backInset: 10,
       header: [
@@ -137,7 +146,7 @@ class _Winners extends ConsumerState<Winners> {
             '',
             search,
             hint: 'Search name or roll no.',
-            onChanged: (_) => setState(() {}),
+            onChanged: found.type,
           ),
           gap(6),
         ],
@@ -173,6 +182,8 @@ class _Winners extends ConsumerState<Winners> {
           gap(6),
         ],
       ],
+      itemCount: choose ? results.length : 0,
+      itemBuilder: (_, i) => row(results[i], chosen[results[i].id]),
       children: [
         if (loading) ...[
           gap(20),
@@ -207,43 +218,44 @@ class _Winners extends ConsumerState<Winners> {
             'NOBODY\nCHECKED IN.',
             'Winners are picked from the students who checked in.',
           ),
-        ] else
-          for (final guest in guests.where(
-            (g) => '${g.name} ${g.roll}'.toLowerCase().contains(query),
-          )) ...[
-            Semantics(
-              button: true,
-              selected: placeOf(guest.id) >= 0,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => toggle(guest.id),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 53),
-                  child: Row(
-                    children: [
-                      Avatar(guest.name.characters.firstOrNull ?? '?'),
-                      space(10),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            InkText(guest.name),
-                            gap(3),
-                            Caption(guest.roll),
-                          ],
-                        ),
-                      ),
-                      if (placeOf(guest.id) case final place when place >= 0)
-                        Sticker('PLACE ${place + 1}', solid: true),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const DashedDivider(),
-          ],
+        ],
       ],
     );
   }
+
+  Widget row(Attendee guest, int? place) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Semantics(
+        button: true,
+        selected: place != null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => toggle(guest.id),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 53),
+            child: Row(
+              children: [
+                Avatar(guest.name.characters.firstOrNull ?? '?'),
+                space(10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      InkText(guest.name),
+                      gap(3),
+                      Caption(guest.roll),
+                    ],
+                  ),
+                ),
+                if (place != null) Sticker('PLACE $place', solid: true),
+              ],
+            ),
+          ),
+        ),
+      ),
+      const DashedDivider(),
+    ],
+  );
 }
