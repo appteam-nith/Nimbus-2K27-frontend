@@ -13,6 +13,11 @@ final _apiRepository = Provider<ApiRepository?>((ref) {
   return api == null ? null : ApiRepository(api);
 });
 
+/// The demo semester, or null when the app talks to the server.
+final demoProvider = Provider<Campus?>(
+  (ref) => ref.watch(apiProvider) == null ? ref.watch(campusProvider) : null,
+);
+
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final api = ref.watch(apiProvider);
   return api == null
