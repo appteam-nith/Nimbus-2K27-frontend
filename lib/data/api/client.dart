@@ -59,6 +59,9 @@ class ApiClient {
     return session.value = _sessionOf(data['user'] as Json);
   }
 
+  /// Closes the connections to the server. The client cannot be used again.
+  void close() => _http.close();
+
   /// Forgets the session on this phone.
   Future<void> end() async {
     _access = _refresh = null;
@@ -120,15 +123,17 @@ class ApiClient {
   }) async {
     final token = _access;
     var answer = await _send(method, path, body, signedIn ? token : null);
+    var data = await _decode(answer, raw);
     if (signedIn && answer.statusCode == 401) {
-      if (_codeOf(answer) == 'ACCESS_TOKEN_EXPIRED') {
+      if (data?['code'] == 'ACCESS_TOKEN_EXPIRED') {
         // Another call may have renewed the token while this one was waiting.
         if (_access == token) await renew();
         answer = await _send(method, path, body, _access);
+        data = await _decode(answer, raw);
       }
       if (answer.statusCode == 401 && _access != null) await end();
     }
-    return _open(answer, raw);
+    return _open(answer, data, raw);
   }
 
   /// Swaps the refresh token for new tokens. Calls that need it at the same
@@ -142,7 +147,7 @@ class ApiClient {
       final answer = await _send('POST', '/auth/refresh', {
         'refreshToken': used,
       }, null);
-      final data = _open(answer, false) as Json;
+      final data = _open(answer, await _decode(answer), false) as Json;
       // The student may have logged out while this was on its way.
       if (_refresh == used) await _keep(data);
     } on ApiException catch (e) {
@@ -186,22 +191,32 @@ class ApiClient {
     }
   }
 
-  static Json? _decode(http.Response answer) {
+  /// Bodies from this size on are read on another thread, because reading one
+  /// takes longer than a frame on a slow phone.
+  static const _large = 16 * 1024;
+
+  static bool _good(http.Response answer) =>
+      answer.statusCode >= 200 && answer.statusCode < 300;
+
+  /// The answer as JSON. Null when it is something else, or a [raw] file.
+  static Future<Json?> _decode(http.Response answer, [bool raw = false]) async {
+    if (raw && _good(answer)) return null;
+    final bytes = answer.bodyBytes;
+    return bytes.length < _large ? _parse(bytes) : compute(_parse, bytes);
+  }
+
+  static Json? _parse(Uint8List bytes) {
     try {
-      final data = jsonDecode(utf8.decode(answer.bodyBytes));
+      final data = jsonDecode(utf8.decode(bytes));
       return data is Json ? data : null;
     } on FormatException {
       return null;
     }
   }
 
-  static String? _codeOf(http.Response answer) =>
-      _decode(answer)?['code'] as String?;
-
-  static Object _open(http.Response answer, bool raw) {
-    final good = answer.statusCode >= 200 && answer.statusCode < 300;
+  static Object _open(http.Response answer, Json? data, bool raw) {
+    final good = _good(answer);
     if (good && raw) return utf8.decode(answer.bodyBytes);
-    final data = _decode(answer);
     if (good && data?['success'] == true) {
       return data!['data'] as Json? ?? <String, dynamic>{};
     }
