@@ -8,7 +8,6 @@ import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:nimbus/data/mock/campus.dart';
 import 'package:nimbus/data/app_data.dart';
 import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/repositories/providers.dart';
@@ -41,6 +40,11 @@ class _Events extends ConsumerState<Events> {
   Timer? waiting;
   bool loading = false;
   String variant = '';
+
+  /// The server could not be reached, or the student asked to try again. Only
+  /// for the real app, which shows the events the phone already has.
+  late bool failed = !demo && widget.variant == 'offline';
+  bool retrying = false;
   bool feedbackDialogOpen = false;
   @override
   void initState() {
@@ -48,7 +52,12 @@ class _Events extends ConsumerState<Events> {
     if (!demo) {
       lifecycle = AppLifecycleListener(onResume: reload);
       waiting = Timer.periodic(const Duration(minutes: 1), (_) => checkEnded());
+      if (!failed) load();
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) queueFeedback(ref.read(appDataProvider));
+    });
+    if (!demo) return;
     variant = widget.variant;
     if (variant == 'many') items = schedule;
     if (variant == 'two') {
@@ -76,24 +85,47 @@ class _Events extends ConsumerState<Events> {
     super.dispose();
   }
 
-  /// Brings the open day up to date without the loading state.
+  /// Brings the events up to date. What is on the phone shows meanwhile.
+  Future<void> load() async {
+    final reached = await ref.read(appDataProvider.notifier).fresh();
+    if (mounted && failed == reached) setState(() => failed = !reached);
+  }
+
+  /// The same when the app comes back, but a failure changes nothing.
   Future<void> reload() async {
-    final asked = day;
-    final refreshing = ref.read(appDataProvider.notifier).refresh();
-    try {
-      final result = await ref.read(eventsRepositoryProvider).events(asked);
-      if (mounted && !loading && asked == day) {
-        setState(() {
-          items = result;
-          variant = items.isEmpty ? 'empty' : '';
-        });
-      }
-    } on StateError {
-      // Keep what is on the screen.
-    } on ApiException {
-      // The same.
-    }
-    await refreshing;
+    final reached = await ref
+        .read(appDataProvider.notifier)
+        .fresh(const Duration(seconds: 30));
+    if (mounted && reached && failed) setState(() => failed = false);
+  }
+
+  /// Tries again after a failure.
+  Future<void> retry() async {
+    if (demo) return select(day);
+    setState(() => retrying = true);
+    final reached = await ref.read(appDataProvider.notifier).refresh();
+    if (!mounted) return;
+    setState(() {
+      retrying = false;
+      failed = !reached;
+    });
+  }
+
+  /// Picks the events of the open day from what the app has loaded.
+  void show(AppData app) {
+    final empty = app.updatedAt == null;
+    items = [
+      for (final e in app.events)
+        if (sameDay(e.startsAt!, day)) e,
+    ];
+    loading = retrying || empty && !failed;
+    variant = loading
+        ? ''
+        : failed
+        ? 'offline'
+        : items.isEmpty
+        ? 'empty'
+        : '';
   }
 
   /// While the student is checked in to a live event, asks whether the club
@@ -108,7 +140,11 @@ class _Events extends ConsumerState<Events> {
       final ended = await ref
           .read(feedbackRepositoryProvider)
           .pendingFeedback();
-      if (mounted && ended.isNotEmpty) await reload();
+      if (!mounted || ended.isEmpty) return;
+      await ref.read(appDataProvider.notifier).refresh(const {
+        Part.events,
+        Part.feedback,
+      });
     } on StateError {
       // The next minute tries again.
     } on ApiException {
@@ -117,12 +153,16 @@ class _Events extends ConsumerState<Events> {
   }
 
   Future<void> select(DateTime value) async {
+    if (!demo) {
+      setState(() => day = value);
+      return load();
+    }
     setState(() {
       day = value;
       loading = true;
       variant = '';
     });
-    final campus = ref.read(campusProvider);
+    final campus = ref.read(demoProvider)!;
     try {
       final fetching = ref.read(eventsRepositoryProvider).events(value);
       final refreshing = ref.read(appDataProvider.notifier).refresh();
@@ -177,9 +217,8 @@ class _Events extends ConsumerState<Events> {
   @override
   Widget build(BuildContext context) {
     ref.listen(appDataProvider, (_, next) => queueFeedback(next));
-    final data = ref.watch(campusProvider);
     final app = ref.watch(appDataProvider);
-    queueFeedback(app);
+    if (!demo) show(app);
     final shown = !loading && variant != 'empty' && variant != 'offline';
     if (shown) followLive();
     return Slip(
@@ -213,7 +252,7 @@ class _Events extends ConsumerState<Events> {
               ? empty(app)
               : variant == 'offline'
               ? saved(app)
-              : timeline(data, app),
+              : timeline(app),
         ),
       ],
     );
@@ -248,7 +287,12 @@ class _Events extends ConsumerState<Events> {
             content: Text('Thanks for the feedback. +$feedbackPoints points.'),
           ),
         );
-        if (mounted) await ref.read(appDataProvider.notifier).refresh();
+        if (mounted) {
+          await ref.read(appDataProvider.notifier).refresh(const {
+            Part.points,
+            Part.feedback,
+          });
+        }
       }
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(failure(e))));
@@ -271,7 +315,7 @@ class _Events extends ConsumerState<Events> {
   Widget saved(AppData app) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      OfflineBanner('Showing saved events.', () => select(day)),
+      OfflineBanner('Showing saved events.', retry),
       gap(16),
       const DashedDivider(),
       gap(14),
@@ -402,49 +446,51 @@ class _Events extends ConsumerState<Events> {
     );
   }
 
-  Widget timeline(Campus data, AppData app) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      gap(6),
-      const Align(
-        alignment: Alignment.centerRight,
-        child: Sticker('NIMBUS FEST', angle: .05),
-      ),
-      gap(9),
-      for (final event in items)
-        EventRow(
-          key: event == items.where((e) => e.status == Status.live).firstOrNull
-              ? liveKey
-              : null,
-          event,
-          items.indexOf(event),
-          dual: variant == 'two',
-          last: event == items.last,
-          checked:
-              app.confirmed.contains(event.id) ||
-              variant == 'after' && event.id == live.id,
-          pending:
-              app.pending.contains(event.id) ||
-              variant == 'pending' && event.id == live.id,
-          open: () {
-            data.simulation = variant == 'two' ? event : null;
-            context.push(
-              '/events/${Uri.encodeComponent(event.id)}',
-              extra:
-                  app.confirmed.contains(event.id) ||
-                      variant == 'after' && event.id == live.id
-                  ? event.update(Status.attended)
-                  : event,
-            );
-          },
-          scan: () {
-            data.simulation = variant == 'two' ? event : null;
-            context.push('/scan?id=${event.id}');
-          },
+  Widget timeline(AppData app) {
+    final data = ref.read(demoProvider);
+    final now = items.where((e) => e.status == Status.live).firstOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        gap(6),
+        const Align(
+          alignment: Alignment.centerRight,
+          child: Sticker('NIMBUS FEST', angle: .05),
         ),
-      gap(12),
-    ],
-  );
+        gap(9),
+        for (final (i, event) in items.indexed)
+          EventRow(
+            key: identical(event, now) ? liveKey : null,
+            event,
+            i,
+            dual: variant == 'two',
+            last: i == items.length - 1,
+            checked:
+                app.confirmed.contains(event.id) ||
+                variant == 'after' && event.id == live.id,
+            pending:
+                app.pending.contains(event.id) ||
+                variant == 'pending' && event.id == live.id,
+            open: () {
+              data?.simulation = variant == 'two' ? event : null;
+              context.push(
+                '/events/${Uri.encodeComponent(event.id)}',
+                extra:
+                    app.confirmed.contains(event.id) ||
+                        variant == 'after' && event.id == live.id
+                    ? event.update(Status.attended)
+                    : event,
+              );
+            },
+            scan: () {
+              data?.simulation = variant == 'two' ? event : null;
+              context.push('/scan?id=${event.id}');
+            },
+          ),
+        gap(12),
+      ],
+    );
+  }
 
   List<Widget> summary(AppData data) {
     final done = items
