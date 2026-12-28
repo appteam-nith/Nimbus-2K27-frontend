@@ -12,7 +12,7 @@ import 'components_test.dart' show loadFonts;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFonts);
-  testWidgets('Ranks load as the list scrolls and the own rank stays put', (
+  testWidgets('Only ranks near the screen are built and the own rank stays', (
     tester,
   ) async {
     addTearDown(tester.view.reset);
@@ -40,8 +40,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
     }
-    expect(first, 37);
-    expect(rows(), 48);
+    expect(first, lessThan(30));
+    expect(rows(), lessThan(30));
+    expect(find.bySemanticsLabel(RegExp('^Rank 51,')), findsOneWidget);
     expect(find.text('LOADING MORE ...'), findsNothing);
     expect(tester.getTopLeft(find.text('YOU')), own);
   });
