@@ -1,3 +1,4 @@
+import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/app_data.dart';
 import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/type.dart';
@@ -24,23 +25,33 @@ class _AdminEvents extends ConsumerState<AdminEvents> {
       : widget.variant == 'past'
       ? 2
       : 0;
+  late final demo = ref.read(apiProvider) == null;
+
+  /// Real events are already here, except right after the app opens.
   late bool loading =
-      widget.variant.isEmpty || widget.variant.startsWith('loading');
+      widget.variant.startsWith('loading') ||
+      widget.variant.isEmpty &&
+          (demo || ref.read(appDataProvider).updatedAt == null);
   @override
   void initState() {
     super.initState();
-    if (widget.variant.isEmpty) {
-      Future<void>.delayed(Motion.beat * 2, () {
-        if (mounted) {
-          setState(() => loading = false);
-        }
-      });
-    }
+    if (widget.variant.isEmpty) open();
+  }
+
+  Future<void> open() async {
+    await (demo
+        ? Future<void>.delayed(Motion.beat * 2)
+        : ref.read(appDataProvider.notifier).fresh());
+    if (mounted && loading) setState(() => loading = false);
   }
 
   static const pageSize = 6;
   bool expanded = false;
   Future<void> more() async {
+    if (!demo) {
+      setState(() => expanded = true);
+      return;
+    }
     setState(() => loading = true);
     await Future<void>.delayed(Motion.beat * 2);
     if (mounted) {
