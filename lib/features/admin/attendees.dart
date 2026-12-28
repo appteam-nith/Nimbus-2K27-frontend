@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
@@ -11,9 +13,13 @@ import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/mock/fixtures.dart';
 import 'package:nimbus/data/share.dart';
 import 'package:nimbus/data/models/models.dart';
+import 'package:nimbus/data/search.dart';
 import 'package:nimbus/features/admin/shell.dart';
 import 'package:nimbus/core/widgets/input.dart';
 import 'package:nimbus/core/widgets/avatar.dart';
+
+/// What a file name cannot have.
+final _unsafe = RegExp('[^a-z0-9]+');
 
 class Attendees extends ConsumerStatefulWidget {
   const Attendees(this.event, this.variant, {super.key});
@@ -26,18 +32,23 @@ class Attendees extends ConsumerStatefulWidget {
 class _Attendees extends ConsumerState<Attendees> {
   final search = TextEditingController();
 
-  /// Rows revealed so far. Scrolling near the end reveals the next page.
+  late final demo = ref.read(apiProvider) == null;
+  late final found = AttendeeSearch(() => setState(() => count = pageSize));
+
+  /// Rows the demo has revealed so far. Real attendees are all on the phone
+  /// after loading, so there is nothing to wait for.
   static const pageSize = 20;
   int count = pageSize;
   late bool loading =
       widget.variant.isEmpty || widget.variant.startsWith('loading');
   late bool fetching = widget.variant == 'fetch';
-  late List<Attendee> records =
-      widget.variant.isEmpty || widget.variant == 'empty' ? [] : guestList;
   String? problem;
   @override
   void initState() {
     super.initState();
+    if (widget.variant.isNotEmpty && widget.variant != 'empty') {
+      found.all = guestList;
+    }
     if (widget.variant.isEmpty) {
       load();
     }
@@ -46,7 +57,9 @@ class _Attendees extends ConsumerState<Attendees> {
   Future<void> load() async {
     problem = null;
     try {
-      records = await ref.read(adminRepositoryProvider).guests(widget.event.id);
+      found.all = await ref
+          .read(adminRepositoryProvider)
+          .guests(widget.event.id);
     } on StateError catch (e) {
       problem = failure(e);
     } on ApiException catch (e) {
@@ -59,6 +72,7 @@ class _Attendees extends ConsumerState<Attendees> {
 
   @override
   void dispose() {
+    found.dispose();
     search.dispose();
     super.dispose();
   }
@@ -66,16 +80,12 @@ class _Attendees extends ConsumerState<Attendees> {
   bool exporting = false;
   Future<void> export() async {
     setState(() => exporting = true);
-    final demo = ref.read(apiProvider) == null;
     final done = await attempt(context, () async {
       final csv = await ref
           .read(adminRepositoryProvider)
           .attendanceCsv(widget.event.id);
       if (demo) return;
-      final name = widget.event.title.toLowerCase().replaceAll(
-        RegExp('[^a-z0-9]+'),
-        '-',
-      );
+      final name = widget.event.title.toLowerCase().replaceAll(_unsafe, '-');
       await ref.read(shareFileProvider)('attendance-$name.csv', csv);
     });
     if (!mounted) return;
@@ -87,15 +97,8 @@ class _Attendees extends ConsumerState<Attendees> {
     }
   }
 
-  List<Attendee> get results {
-    final query = search.text.trim().toLowerCase();
-    return records
-        .where((p) => '${p.name} ${p.roll}'.toLowerCase().contains(query))
-        .toList();
-  }
-
   Future<void> more() async {
-    if (loading || fetching || count >= results.length) return;
+    if (!demo || loading || fetching || count >= found.results.length) return;
     setState(() => fetching = true);
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     if (mounted) {
@@ -110,8 +113,8 @@ class _Attendees extends ConsumerState<Attendees> {
   Widget build(BuildContext context) {
     final n = context.n;
     final e = widget.event;
-    final results = this.results;
-    final page = results.take(count);
+    final AttendeeSearch(all: records, :results) = found;
+    final shown = demo ? min(count, results.length) : results.length;
     return Slip(
       backInset: 10,
       minHeight: 756,
@@ -125,7 +128,7 @@ class _Attendees extends ConsumerState<Attendees> {
           '',
           search,
           hint: 'Search name or roll no.',
-          onChanged: (_) => setState(() => count = pageSize),
+          onChanged: found.type,
         ),
         gap(6),
       ],
@@ -133,7 +136,7 @@ class _Attendees extends ConsumerState<Attendees> {
       bottom: [
         if (!loading && records.isNotEmpty) ...[
           gap(10),
-          Caption('Showing ${page.length} of ${results.length}'),
+          Caption('Showing $shown of ${results.length}'),
           gap(8),
           SecondaryButton(
             exporting ? 'EXPORTING ...' : 'EXPORT CSV',
@@ -154,6 +157,15 @@ class _Attendees extends ConsumerState<Attendees> {
         ],
       ],
       onEnd: more,
+      itemCount: loading || problem != null ? 0 : shown,
+      itemBuilder: (_, i) => row(results[i]),
+      after: [
+        if (fetching && !loading) ...[
+          gap(12),
+          const Caption('LOADING MORE ...', center: true, bold: true),
+          gap(12),
+        ],
+      ],
       children: [
         gap(6),
         if (loading)
@@ -207,37 +219,35 @@ class _Attendees extends ConsumerState<Attendees> {
             () => context.push('${manage(e)}/qr'),
             height: 48,
           ),
-        ] else ...[
-          for (final attendee in page) ...[
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 53),
-              child: Row(
-                children: [
-                  Avatar(attendee.name.characters.firstOrNull ?? '?'),
-                  space(10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        InkText(attendee.name),
-                        gap(3),
-                        Caption(attendee.roll),
-                      ],
-                    ),
-                  ),
-                  Caption(attendee.time),
-                ],
-              ),
-            ),
-            const DashedDivider(),
-          ],
-          if (fetching) ...[
-            gap(12),
-            const Caption('LOADING MORE ...', center: true, bold: true),
-            gap(12),
-          ],
         ],
       ],
     );
   }
+
+  Widget row(Attendee attendee) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 53),
+        child: Row(
+          children: [
+            Avatar(attendee.name.characters.firstOrNull ?? '?'),
+            space(10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkText(attendee.name),
+                  gap(3),
+                  Caption(attendee.roll),
+                ],
+              ),
+            ),
+            Caption(attendee.time),
+          ],
+        ),
+      ),
+      const DashedDivider(),
+    ],
+  );
 }
