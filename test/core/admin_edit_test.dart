@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nimbus/app.dart';
 import 'package:nimbus/core/theme/theme_mode.dart';
+import 'package:nimbus/core/widgets/buttons.dart';
 import 'package:nimbus/data/mock/campus.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/data/session.dart';
@@ -84,12 +85,38 @@ void main() {
     final c = await open(tester, '/admin/events');
     final campus = c.read(campusProvider);
     await tap(tester, 'Alumni Robotics Talk');
+    // Nothing changed yet, so there is nothing to save.
+    await tap(tester, 'SAVE CHANGES');
+    expect(find.text('SAVE CHANGES'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Alumni Talk');
+    await tester.pumpAndSettle();
     await tap(tester, 'SAVE CHANGES');
     expect(campus.event('alumni').status, Status.draft);
-    await tap(tester, 'Alumni Robotics Talk');
+    expect(campus.event('alumni').title, 'Alumni Talk');
+    await tap(tester, 'Alumni Talk');
     await tap(tester, 'PUBLISH EVENT');
     expect(campus.event('alumni').status, Status.live);
     expect(find.text('EVENT\nPUBLISHED.'), findsOneWidget);
+  });
+
+  testWidgets('Saving wakes up with a change and sleeps without', (
+    tester,
+  ) async {
+    await open(tester, '/admin/events/solder/edit');
+    bool awake() =>
+        tester
+            .widget<PrimaryButton>(
+              find.widgetWithText(PrimaryButton, 'SAVE CHANGES'),
+            )
+            .tap !=
+        null;
+    expect(awake(), isFalse);
+    await tap(tester, 'FLAGSHIP');
+    expect(awake(), isTrue);
+    await tap(tester, 'STANDARD');
+    expect(awake(), isFalse);
+    await tap(tester, 'TALK');
+    expect(awake(), isTrue);
   });
 
   testWidgets('A published event can still be cancelled', (tester) async {

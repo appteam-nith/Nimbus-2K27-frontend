@@ -53,6 +53,27 @@ class _EventForm extends ConsumerState<EventForm> {
   late EventType? type = source?.type;
   bool saving = false;
 
+  /// What the page held when it opened, to know whether anything changed.
+  late final String opened;
+  String get entries => [
+    for (final v in values) v.text.trim(),
+    date.year,
+    tier.name,
+    type?.name,
+  ].join('\n');
+
+  @override
+  void initState() {
+    super.initState();
+    opened = entries;
+    // The save button wakes up with the first change.
+    if (edit != null) {
+      for (final c in values) {
+        c.addListener(() => setState(() {}));
+      }
+    }
+  }
+
   @override
   void dispose() {
     clubName.dispose();
@@ -167,6 +188,7 @@ class _EventForm extends ConsumerState<EventForm> {
 
   List<Widget> actions() {
     final e = edit;
+    final changed = entries != opened;
     if (e == null) {
       return [
         PrimaryButton('PUBLISH EVENT', () => save(Status.live), height: 48),
@@ -178,11 +200,19 @@ class _EventForm extends ConsumerState<EventForm> {
       return [
         PrimaryButton('PUBLISH EVENT', () => save(Status.live), height: 48),
         gap(10),
-        SecondaryButton('SAVE CHANGES', () => save(Status.draft), height: 48),
+        SecondaryButton(
+          'SAVE CHANGES',
+          changed ? () => save(Status.draft) : null,
+          height: 48,
+        ),
       ];
     }
     return [
-      PrimaryButton('SAVE CHANGES', () => save(e.status), height: 48),
+      PrimaryButton(
+        'SAVE CHANGES',
+        changed ? () => save(e.status) : null,
+        height: 48,
+      ),
       gap(10),
       SecondaryButton(
         'CANCEL EVENT',
