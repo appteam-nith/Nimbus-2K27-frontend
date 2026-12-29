@@ -11,6 +11,7 @@ const signInPoints = 10;
 
 typedef Club = ({String name, int rank});
 typedef User = ({
+  String id,
   String name,
   String roll,
   String course,
@@ -19,7 +20,15 @@ typedef User = ({
   int attended,
   List<Club> clubs,
 });
-typedef LeaderEntry = ({String name, int points});
+
+/// One line of a leaderboard. [logo] is the picture of a club.
+class LeaderEntry {
+  const LeaderEntry(this.name, this.points, {String? id, this.logo})
+    : id = id ?? name;
+  final String id, name;
+  final int points;
+  final String? logo;
+}
 
 /// One check-in and the moment it was recorded.
 typedef Attendance = ({DateTime at, String name, String venue});

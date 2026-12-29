@@ -36,9 +36,10 @@ class _Slow implements BootstrapRepository, LeaderboardRepository {
 AppData snapshot(int points, {List<LeaderEntry> clubs = const []}) => AppData(
   updatedAt: DateTime(2027),
   clubs: clubs,
-  ranking: const [(name: 'A', points: 9)],
+  ranking: const [LeaderEntry('A', 9)],
   rankingTotal: 3,
   student: (
+    id: '',
     name: '',
     roll: '',
     course: '',
@@ -92,7 +93,7 @@ void main() {
     unawaited(notifier.refresh(const {Part.clubs}));
     expect(server.asked.last, {Part.clubs});
     server.loads.last.complete(
-      snapshot(99, clubs: const [(name: 'Chess', points: 0)]),
+      snapshot(99, clubs: const [LeaderEntry('Chess', 0)]),
     );
     await pumpEventQueue();
     expect(container.read(appDataProvider).clubs.single.name, 'Chess');
@@ -103,10 +104,10 @@ void main() {
     final notifier = container.read(appDataProvider.notifier);
     unawaited(notifier.refresh(const {Part.clubs}));
     server.loads.last.complete(
-      snapshot(0, clubs: const [(name: 'New', points: 0)]),
+      snapshot(0, clubs: const [LeaderEntry('New', 0)]),
     );
     await pumpEventQueue();
-    server.answer(1, snapshot(30, clubs: const [(name: 'Old', points: 0)]));
+    server.answer(1, snapshot(30, clubs: const [LeaderEntry('Old', 0)]));
     await pumpEventQueue();
     final app = container.read(appDataProvider);
     expect(app.clubs.single.name, 'New');
@@ -154,7 +155,7 @@ void main() {
       unawaited(notifier.moreStudents());
     }
     expect(server.pages, hasLength(1));
-    server.pages.single.complete(const [(name: 'B', points: 8)]);
+    server.pages.single.complete(const [LeaderEntry('B', 8)]);
     await pumpEventQueue();
     expect(container.read(appDataProvider).ranking, hasLength(2));
     unawaited(notifier.moreStudents());

@@ -231,7 +231,7 @@ class _Events extends ConsumerState<Events> {
           children: [
             const Expanded(child: InkText('EVENTS', size: 36)),
             Avatar(
-              initials(app.student.name),
+              app.student.id,
               size: 52,
               onTap: () => context.go('/profile'),
             ),

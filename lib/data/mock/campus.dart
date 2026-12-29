@@ -42,6 +42,7 @@ class Campus
         1 +
         students.where((s) => s.name != user.name && s.points > points).length;
     return (
+      id: user.id,
       name: user.name,
       roll: user.roll,
       course: user.course,
@@ -57,7 +58,7 @@ class Campus
     return [
       for (final entry in students)
         if (entry.name != me.name) entry,
-      (name: me.name, points: me.points),
+      LeaderEntry(me.name, me.points),
       ...nextStudents,
     ]..sort((a, b) => b.points.compareTo(a.points));
   }
@@ -177,7 +178,7 @@ class Campus
   Future<List<LeaderEntry>> leaders(bool showClubs, {int offset = 0}) async {
     await network.delay();
     return (showClubs
-            ? [for (final c in clubList) (name: c.name, points: 0)]
+            ? [for (final c in clubList) LeaderEntry(c.name, 0)]
             : ranking)
         .skip(offset)
         .toList();
@@ -201,7 +202,7 @@ class Campus
     return AppData(
       student: student,
       ranking: ranking,
-      clubs: [for (final c in clubList) (name: c.name, points: 0)],
+      clubs: [for (final c in clubList) LeaderEntry(c.name, 0)],
       history: receipts,
       managed: List.of(managed),
       events: [

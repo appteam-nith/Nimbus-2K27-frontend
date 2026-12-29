@@ -93,8 +93,11 @@ class ApiRepository
     ];
   }
 
-  static LeaderEntry _leader(Json e) =>
-      (name: e['name'] as String, points: e['totalPoints'] as int? ?? 0);
+  static LeaderEntry _leader(Json e) => LeaderEntry(
+    e['name'] as String,
+    e['totalPoints'] as int? ?? 0,
+    id: (e['userId'] ?? e['id']) as String?,
+  );
 
   Future<Json> _board(String name, [int offset = 0]) =>
       api.get('/leaderboards/$name?limit=100&offset=$offset');
@@ -122,6 +125,7 @@ class ApiRepository
     final year = details?['yearOfStudy'];
     final places = {for (final (i, c) in clubs.indexed) c.name: i + 1};
     return (
+      id: p['id'] as String? ?? '',
       name: p['name'] as String? ?? '',
       roll: details?['rollNumber'] as String? ?? '',
       course: [

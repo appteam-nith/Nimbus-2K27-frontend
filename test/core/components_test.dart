@@ -1,12 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
+import 'package:nimbus/core/widgets/avatar.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/widgets/buttons.dart';
 import 'package:nimbus/core/widgets/sticker.dart';
 import 'package:nimbus/core/widgets/tabs.dart';
 import 'package:nimbus/core/widgets/banner.dart';
 import 'package:nimbus/core/widgets/input.dart';
+
+/// Pictures load outside the fake clock of a test, so golden tests load them
+/// first.
+Future<void> loadAvatars(WidgetTester tester) => tester.runAsync(() async {
+  final context = tester.element(find.byType(Navigator).first);
+  for (final name in avatars) {
+    await precacheImage(AssetImage('assets/avatars/$name.png'), context);
+  }
+});
 
 Future<void> loadFonts() async {
   final loader = FontLoader('Courier Prime');

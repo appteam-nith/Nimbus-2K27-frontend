@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:nimbus/core/widgets/avatar.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
@@ -42,11 +43,20 @@ class StudentPass extends StatelessWidget {
                 ],
               ),
               gap(16),
-              InkText(
-                user.name.toUpperCase().replaceFirst(' ', '\n'),
-                size: 36,
-                height: 1.06,
-                color: white,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: InkText(
+                      user.name.toUpperCase().replaceFirst(' ', '\n'),
+                      size: 36,
+                      height: 1.06,
+                      color: white,
+                    ),
+                  ),
+                  space(8),
+                  Avatar(user.id, size: 60, color: white),
+                ],
               ),
               gap(6),
               Caption(user.course, color: white),

@@ -29,8 +29,8 @@ class RankRow extends StatelessWidget {
           child: Row(
             children: [
               SizedBox(width: 26, child: Caption('$rank', bold: true)),
-              Avatar(entry.name.characters.firstOrNull ?? '?', square: club),
-              space(12),
+              club ? ClubLogo(entry.name, entry.logo) : Avatar(entry.id),
+              space(10),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,

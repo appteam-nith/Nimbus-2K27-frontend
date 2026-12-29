@@ -8,7 +8,7 @@ import 'package:nimbus/app.dart';
 import 'package:nimbus/core/motion/motion.dart';
 import 'package:nimbus/core/theme/theme_mode.dart';
 import 'package:nimbus/router/app_router.dart';
-import 'components_test.dart' show loadFonts;
+import 'components_test.dart' show loadAvatars, loadFonts;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -33,6 +33,7 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(container: container, child: const Nimbus()),
       );
+      await loadAvatars(tester);
 
       const shots = <String, String>{
         "launch": "/launch?state=center",

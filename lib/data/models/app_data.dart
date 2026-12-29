@@ -24,6 +24,7 @@ class AppData {
 
   static const empty = AppData(
     student: (
+      id: '',
       name: '',
       roll: '',
       course: '',
@@ -74,6 +75,7 @@ class AppData {
 
   /// The student with the places the clubs have in [clubs].
   static User _placed(User user, List<LeaderEntry> clubs) => (
+    id: user.id,
     name: user.name,
     roll: user.roll,
     course: user.course,

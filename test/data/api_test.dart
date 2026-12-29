@@ -242,6 +242,7 @@ void main() {
   test('the next rank is the closest higher score', () {
     AppData board(int points, int rank) => AppData(
       student: (
+        id: '',
         name: 'Me',
         roll: '',
         course: '',
@@ -251,10 +252,10 @@ void main() {
         clubs: [],
       ),
       ranking: const [
-        (name: 'A', points: 90),
-        (name: 'B', points: 60),
-        (name: 'C', points: 60),
-        (name: 'Me', points: 45),
+        LeaderEntry('A', 90),
+        LeaderEntry('B', 60),
+        LeaderEntry('C', 60),
+        LeaderEntry('Me', 45),
       ],
     );
     expect(board(45, 4).nextRank, (rank: 2, gap: 15));

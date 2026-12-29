@@ -241,7 +241,7 @@ class _Attendees extends ConsumerState<Attendees> {
         constraints: const BoxConstraints(minHeight: 53),
         child: Row(
           children: [
-            Avatar(attendee.name.characters.firstOrNull ?? '?'),
+            Avatar(attendee.id),
             space(10),
             Expanded(
               child: Column(

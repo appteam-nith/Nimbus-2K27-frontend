@@ -236,7 +236,7 @@ class _Winners extends ConsumerState<Winners> {
             constraints: const BoxConstraints(minHeight: 53),
             child: Row(
               children: [
-                Avatar(guest.name.characters.firstOrNull ?? '?'),
+                Avatar(guest.id),
                 space(10),
                 Expanded(
                   child: Column(

@@ -303,7 +303,7 @@ class _Manage extends ConsumerState<Manage> {
               height: 43,
               child: Row(
                 children: [
-                  Avatar(initials(person.name).characters.first),
+                  Avatar(person.id),
                   space(10),
                   Expanded(child: InkText(person.name)),
                   Caption(person.time),
