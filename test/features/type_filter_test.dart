@@ -56,7 +56,9 @@ void main() {
   });
 
   testWidgets('The club gives its event a type', (tester) async {
-    final container = await open(tester, '/admin/events/solder/edit');
+    final container = await open(tester, '/admin/events');
+    container.read(routerProvider).go('/admin/events/solder/edit');
+    await tester.pumpAndSettle();
     await tap(tester, 'GAME');
     await tap(tester, 'SAVE CHANGES');
     expect(container.read(campusProvider).event('solder').type, EventType.game);
