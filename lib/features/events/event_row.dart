@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
+import 'package:nimbus/core/widgets/poster.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 import 'package:nimbus/data/models/models.dart';
 
@@ -22,6 +23,32 @@ class EventRow extends StatelessWidget {
   final int index;
   final bool last, checked, pending, dual;
   final VoidCallback open, scan;
+
+  /// Puts the poster beside the text of the event, if there is one.
+  Widget _withPoster(
+    double width,
+    List<Widget> children, {
+    bool before = false,
+  }) {
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    if (event.poster == null) return text;
+    final poster = SizedBox(
+      width: width,
+      child: Poster(event.poster!, small: true),
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (before) ...[poster, space(12)],
+        Expanded(child: text),
+        if (!before) ...[space(12), poster],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final n = context.n;
@@ -139,18 +166,36 @@ class EventRow extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  InkText(event.title, size: 16),
-                                  gap(3),
-                                  Caption(venue),
-                                  gap(2),
-                                  Caption(
-                                    checked
-                                        ? 'CHECKED IN$since · +$checkInPoints PTS'
-                                        : pending
-                                        ? 'CHECK-IN SAVED'
-                                        : 'Open until ${event.end}',
-                                    color: n.ink,
-                                    bold: true,
+                                  LayoutBuilder(
+                                    builder: (_, box) {
+                                      final narrow =
+                                          event.poster != null &&
+                                          box.maxWidth < 200;
+                                      return _withPoster(
+                                        narrow ? 56 : 80,
+                                        before: true,
+                                        [
+                                          InkText(
+                                            event.title,
+                                            size: narrow ? 14 : 16,
+                                          ),
+                                          gap(3),
+                                          Caption(venue),
+                                          gap(2),
+                                          Caption(
+                                            checked
+                                                ? 'CHECKED IN$since · +$checkInPoints PTS'
+                                                : pending
+                                                ? 'CHECK-IN SAVED'
+                                                : event.poster == null
+                                                ? 'Open until ${event.end}'
+                                                : 'Till ${event.end}',
+                                            color: n.ink,
+                                            bold: true,
+                                          ),
+                                        ],
+                                      );
+                                    },
                                   ),
                                   gap(10),
                                   PrimaryButton(
@@ -173,7 +218,8 @@ class EventRow extends StatelessWidget {
                             ),
                             Positioned(
                               right: 6,
-                              top: -2,
+                              // Clear of the title, which is narrow there.
+                              top: event.poster == null ? -2 : -14,
                               child: Sticker(
                                 'LIVE',
                                 angle: -.07,
@@ -184,15 +230,25 @@ class EventRow extends StatelessWidget {
                           ],
                         ),
                       ] else ...[
-                        Row(
-                          children: [
-                            Expanded(child: InkText(event.title)),
-                            if (open)
-                              InkText('+$checkInPoints', color: n.accent),
+                        _withPoster(56, [
+                          Row(
+                            children: [
+                              Expanded(child: InkText(event.title)),
+                              if (open && event.poster == null)
+                                InkText('+$checkInPoints', color: n.accent),
+                            ],
+                          ),
+                          gap(4),
+                          Caption(venue),
+                          if (open && event.poster != null) ...[
+                            gap(4),
+                            InkText(
+                              '+$checkInPoints PTS',
+                              size: 12,
+                              color: n.accent,
+                            ),
                           ],
-                        ),
-                        gap(4),
-                        Caption(venue),
+                        ]),
                         if (!attended) ...[
                           gap(15),
                           if (!last) const DashedDivider(),

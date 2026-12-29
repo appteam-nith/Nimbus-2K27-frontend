@@ -1,8 +1,7 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
+import 'package:nimbus/core/widgets/poster.dart' show pictureAt;
 
 /// The profile pictures, as exported from the design. The order decides who
 /// gets which one, so add new ones only with care: it deals them out again.
@@ -107,9 +106,7 @@ class ClubLogo extends StatelessWidget {
       child: url == null
           ? letter
           : Image(
-              image: url.startsWith('data:')
-                  ? MemoryImage(base64Decode(url.split(',').last))
-                  : NetworkImage(url) as ImageProvider,
+              image: pictureAt(url),
               fit: BoxFit.cover,
               gaplessPlayback: true,
               filterQuality: FilterQuality.medium,

@@ -11,6 +11,8 @@ enum Mark {
   torch,
   camera,
   clock,
+  plus,
+  expand,
 }
 
 class Glyph extends CustomPainter {
@@ -60,6 +62,16 @@ class Glyph extends CustomPainter {
       case Mark.close:
         line(5, 5, 19, 19);
         line(5, 19, 19, 5);
+      case Mark.plus:
+        line(12, 4, 12, 20);
+        line(4, 12, 20, 12);
+      case Mark.expand:
+        line(13, 11, 20, 4);
+        line(14, 4, 20, 4);
+        line(20, 4, 20, 10);
+        line(11, 13, 4, 20);
+        line(4, 14, 4, 20);
+        line(4, 20, 10, 20);
       case Mark.tick:
         line(2, 12, 9, 19);
         line(9, 19, 22, 5);
