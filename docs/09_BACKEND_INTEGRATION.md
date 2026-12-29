@@ -76,7 +76,8 @@ keyAlias=upload
 keyPassword=<password>
 ```
 
-Then `flutter build appbundle --release --dart-define-from-file=config.json` signs with that key. Without the file the debug
+Then `flutter build appbundle --release --dart-define-from-file=config.json` signs with that key. With the key, a release
+without the `https` address of the server stops with an error, because it would show demo data. Without the file the debug
 key signs, and the Play Store refuses the bundle.
 
 ## Privacy policy and account deletion
