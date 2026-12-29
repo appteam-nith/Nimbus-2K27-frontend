@@ -153,6 +153,9 @@ class Event {
   final Status status;
   final List<String> sessions;
 
+  /// Check-in will never open again.
+  bool get over => status == Status.ended || status == Status.cancelled;
+
   /// Set for events from the server. Demo events only have labels.
   final DateTime? startsAt, endsAt;
 

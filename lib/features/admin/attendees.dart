@@ -8,6 +8,7 @@ import 'package:nimbus/core/widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nimbus/data/repositories/providers.dart';
+import 'package:nimbus/data/app_data.dart';
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/mock/fixtures.dart';
@@ -112,7 +113,7 @@ class _Attendees extends ConsumerState<Attendees> {
   @override
   Widget build(BuildContext context) {
     final n = context.n;
-    final e = widget.event;
+    final e = ref.watch(appDataProvider).find(widget.event.id) ?? widget.event;
     final AttendeeSearch(all: records, :results) = found;
     final shown = demo ? min(count, results.length) : results.length;
     return Slip(
@@ -209,16 +210,25 @@ class _Attendees extends ConsumerState<Attendees> {
           }),
         ] else if (records.isEmpty) ...[
           gap(65),
-          const BlankReceipt(
-            'NO CHECK-INS\nYET.',
-            'Show the dynamic QR and students will appear here as they scan.',
-          ),
-          gap(48),
-          PrimaryButton(
-            'SHOW DYNAMIC QR',
-            () => context.push('${manage(e)}/qr'),
-            height: 48,
-          ),
+          if (e.over)
+            BlankReceipt(
+              'NO\nCHECK-INS.',
+              e.status == Status.cancelled
+                  ? 'This event was cancelled.'
+                  : 'This event has ended and nobody checked in.',
+            )
+          else ...[
+            const BlankReceipt(
+              'NO CHECK-INS\nYET.',
+              'Show the dynamic QR and students will appear here as they scan.',
+            ),
+            gap(48),
+            PrimaryButton(
+              'SHOW DYNAMIC QR',
+              () => context.push('${manage(e)}/qr'),
+              height: 48,
+            ),
+          ],
         ],
       ],
     );
