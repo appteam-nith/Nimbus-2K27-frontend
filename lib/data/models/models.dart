@@ -11,6 +11,7 @@ const signInPoints = 10;
 
 typedef Club = ({String name, int rank});
 typedef User = ({
+  String id,
   String name,
   String roll,
   String course,
@@ -19,7 +20,15 @@ typedef User = ({
   int attended,
   List<Club> clubs,
 });
-typedef LeaderEntry = ({String name, int points});
+
+/// One line of a leaderboard. [logo] is the picture of a club.
+class LeaderEntry {
+  const LeaderEntry(this.name, this.points, {String? id, this.logo})
+    : id = id ?? name;
+  final String id, name;
+  final int points;
+  final String? logo;
+}
 
 /// One check-in and the moment it was recorded.
 typedef Attendance = ({DateTime at, String name, String venue});
@@ -52,7 +61,7 @@ typedef PointsEntry = ({
   DateTime at,
   bool reversible,
 });
-typedef ClubItem = ({String id, String name});
+typedef ClubItem = ({String id, String name, String? logo});
 
 /// Who signed in. The backend decides the role; the app never guesses it.
 /// [admin] opens the club side, for organizers and the app team. [appTeam] adds
@@ -96,6 +105,18 @@ enum Tier {
   final int pool;
 }
 
+/// What kind of event it is. Students filter by it. The server stores [name].
+enum EventType {
+  workshop('WORKSHOP', 'WORKSHOPS'),
+  hackathon('HACKATHON', 'HACKATHONS'),
+  game('GAME', 'GAMES'),
+  contest('CONTEST', 'CONTESTS'),
+  talk('TALK', 'TALKS');
+
+  const EventType(this.label, this.plural);
+  final String label, plural;
+}
+
 class Event {
   const Event(
     this.id,
@@ -114,6 +135,8 @@ class Event {
     this.count = 0,
     this.expected,
     this.tier = Tier.standard,
+    this.type,
+    this.poster,
   });
 
   /// An event with real dates. The labels follow from them.
@@ -129,6 +152,8 @@ class Event {
     this.markedAt,
     this.count = 0,
     this.tier = Tier.standard,
+    this.type,
+    this.poster,
   }) : sessions = const [],
        expected = null,
        time = clockLabel(startsAt),
@@ -138,6 +163,9 @@ class Event {
   final String id, title, time, venue, club, day, description, end;
   final Status status;
   final List<String> sessions;
+
+  /// Check-in will never open again.
+  bool get over => status == Status.ended || status == Status.cancelled;
 
   /// Set for events from the server. Demo events only have labels.
   final DateTime? startsAt, endsAt;
@@ -150,6 +178,12 @@ class Event {
   final int? expected;
   final Tier tier;
 
+  /// Null for events made before the app asked for it.
+  final EventType? type;
+
+  /// Where its poster is, if the club added one.
+  final String? poster;
+
   /// When the event starts. Demo labels are read in the year of [now].
   DateTime? start(DateTime now) {
     if (startsAt != null) return startsAt;
@@ -158,10 +192,17 @@ class Event {
   }
 
   Event update(Status status, {String? end, String? markedAt}) =>
-      _copy(id, status, end, markedAt);
-  Event withId(String id) => _copy(id, status, null, null);
+      _copy(id, status, end, markedAt, poster);
+  Event withId(String id) => _copy(id, status, null, null, poster);
+  Event withPoster(String? poster) => _copy(id, status, null, null, poster);
 
-  Event _copy(String id, Status status, String? end, String? markedAt) => Event(
+  Event _copy(
+    String id,
+    Status status,
+    String? end,
+    String? markedAt,
+    String? poster,
+  ) => Event(
     id,
     title,
     time,
@@ -178,5 +219,7 @@ class Event {
     count: count,
     expected: expected,
     tier: tier,
+    type: type,
+    poster: poster,
   );
 }

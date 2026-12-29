@@ -19,10 +19,12 @@ class AppData {
     this.pending = const {},
     this.feedback = const [],
     this.updatedAt,
+    this.loaded = const {},
   });
 
   static const empty = AppData(
     student: (
+      id: '',
       name: '',
       roll: '',
       course: '',
@@ -56,19 +58,24 @@ class AppData {
   /// Ended events the student attended and has not rated yet.
   final List<Event> feedback;
 
-  /// When this snapshot was loaded.
+  /// When the server gave this answer.
   final DateTime? updatedAt;
+
+  /// When each part on the screen came from the server. See [at].
+  final Map<Part, DateTime> loaded;
+
+  /// When [part] was loaded, or null while it is still on its way.
+  DateTime? at(Part part) => loaded[part];
 
   AppData withRanking(List<LeaderEntry> ranking) =>
       _with(const {}, this, ranking: ranking);
 
-  /// This snapshot with [parts] taken from the newer [next]. [updatedAt] is
-  /// when everything was loaded, so a load of some parts does not change it.
-  AppData merge(AppData next, Set<Part> parts, {bool full = false}) =>
-      _with(parts, next, updatedAt: full ? next.updatedAt : null);
+  /// This snapshot with [parts] taken from the newer [next].
+  AppData merge(AppData next, Set<Part> parts) => _with(parts, next);
 
   /// The student with the places the clubs have in [clubs].
   static User _placed(User user, List<LeaderEntry> clubs) => (
+    id: user.id,
     name: user.name,
     roll: user.roll,
     course: user.course,
@@ -84,12 +91,7 @@ class AppData {
     ],
   );
 
-  AppData _with(
-    Set<Part> parts,
-    AppData next, {
-    List<LeaderEntry>? ranking,
-    DateTime? updatedAt,
-  }) {
+  AppData _with(Set<Part> parts, AppData next, {List<LeaderEntry>? ranking}) {
     AppData from(Part part) => parts.contains(part) ? next : this;
     final points = from(Part.points);
     return AppData(
@@ -105,7 +107,8 @@ class AppData {
       confirmed: from(Part.events).confirmed,
       pending: from(Part.events).pending,
       feedback: from(Part.feedback).feedback,
-      updatedAt: updatedAt ?? this.updatedAt,
+      updatedAt: next.updatedAt,
+      loaded: {...loaded, for (final part in parts) part: ?next.updatedAt},
     );
   }
 

@@ -8,8 +8,11 @@ import 'package:nimbus/data/repositories/contracts.dart';
 
 /// Signs a student in and says who they are.
 abstract interface class IdentityProvider {
-  /// Throws [SignInCancelled] when the student closes the chooser.
-  Future<({String email, String token})> signIn();
+  /// Throws [SignInCancelled] when the student closes the chooser. [check] gets
+  /// the chosen address before the slow steps, and stops them when it throws.
+  Future<({String email, String token})> signIn(
+    Future<void> Function(String email) check,
+  );
   Future<void> signOut();
 
   /// Removes the sign-in record too, as far as Google allows it.
@@ -48,7 +51,9 @@ class FirebaseIdentity implements IdentityProvider {
   }
 
   @override
-  Future<({String email, String token})> signIn() async {
+  Future<({String email, String token})> signIn(
+    Future<void> Function(String email) check,
+  ) async {
     try {
       await (_ready ??= _prepare());
     } on Object {
@@ -57,6 +62,7 @@ class FirebaseIdentity implements IdentityProvider {
     }
     try {
       final account = await GoogleSignIn.instance.authenticate();
+      await check(account.email);
       final result = await FirebaseAuth.instance.signInWithCredential(
         GoogleAuthProvider.credential(idToken: account.authentication.idToken),
       );
@@ -109,12 +115,22 @@ class ApiAuth implements AuthRepository {
 
   @override
   Future<Session> login() async {
-    final (:email, :token) = await identity.signIn();
+    await _leaving;
+    var email = '';
     try {
-      return await api.start(await api.auth('google', {'idToken': token}));
+      final account = await identity.signIn((chosen) {
+        email = chosen;
+        return _check(chosen);
+      });
+      email = account.email;
+      return await api.start(
+        await api.auth('google', {'idToken': account.token}),
+      );
+    } on SignInRejected {
+      _forget();
+      rethrow;
     } on ApiException catch (e) {
-      // Forget the choice, so that the next try offers every account again.
-      await identity.signOut();
+      _forget();
       if (const {
         'DISALLOWED_EMAIL_DOMAIN',
         'DISALLOWED_AUTH_PROVIDER',
@@ -125,6 +141,26 @@ class ApiAuth implements AuthRepository {
       rethrow;
     }
   }
+
+  /// Refuses a wrong account right after the chooser. College addresses skip
+  /// the question. A server that does not know it decides at sign-in.
+  Future<void> _check(String email) async {
+    if (email.toLowerCase().endsWith('@$collegeDomain')) return;
+    try {
+      final answer = await api.auth('check-email', {'email': email});
+      if (answer['allowed'] == false) throw SignInRejected(email);
+    } on ApiException {
+      // Sign-in checks the address too.
+    }
+  }
+
+  /// Forgets the chosen account, so that the next try offers every account
+  /// again. This can take seconds, so only the next try waits for it.
+  Future<void>? _leaving;
+  void _forget() => _leaving = identity
+      .signOut()
+      .timeout(const Duration(seconds: 5))
+      .then((_) {}, onError: (Object _) {});
 
   @override
   Future<void> logout() async {

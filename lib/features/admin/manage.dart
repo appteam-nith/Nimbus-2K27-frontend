@@ -67,15 +67,28 @@ class _Manage extends ConsumerState<Manage> {
     timer?.cancel();
     if (ref.read(apiProvider) == null) return;
     timer = Timer.periodic(const Duration(seconds: 10), (timer) {
-      if (const {
-        Status.draft,
-        Status.ended,
-        Status.cancelled,
-      }.contains(event.status)) {
+      if (event.over || event.status == Status.draft) {
         timer.cancel();
       } else {
         loadLatest();
+        closeInTime();
       }
+    });
+  }
+
+  /// Once the end has passed, asks the server whether the event is over, so
+  /// that the QR button goes away by itself. The clock of the phone may be
+  /// wrong, so the server decides, and it is asked a few times only.
+  int asks = 0;
+  void closeInTime() {
+    final end = event.endsAt;
+    if (end == null || asks > 4 || ref.read(nowProvider)().isBefore(end)) {
+      return;
+    }
+    asks++;
+    ref.read(appDataProvider.notifier).refresh(const {
+      Part.events,
+      Part.managed,
     });
   }
 
@@ -230,7 +243,7 @@ class _Manage extends ConsumerState<Manage> {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Caption(
-                    'CLOSES ${e.end}${left == null ? '' : ' · $left'}',
+                    '${e.over ? 'CLOSED' : 'CLOSES'} ${e.end}${left == null ? '' : ' · $left'}',
                     bold: true,
                     color: n.ink,
                   ),
@@ -241,32 +254,40 @@ class _Manage extends ConsumerState<Manage> {
           gap(14),
           const DashedDivider(solid: true),
           gap(16),
-          PrimaryButton(
-            'SHOW DYNAMIC QR',
-            () => context.push('$path/qr'),
-            height: 48,
-          ),
-          gap(10),
-          Row(
-            children: [
-              Expanded(
-                child: SecondaryButton(
-                  'EXTEND WINDOW',
-                  () => extend(e),
-                  height: 48,
+          if (e.over)
+            Caption(
+              e.status == Status.cancelled ? 'EVENT CANCELLED' : 'EVENT ENDED',
+              bold: true,
+              center: true,
+            )
+          else ...[
+            PrimaryButton(
+              'SHOW DYNAMIC QR',
+              () => context.push('$path/qr'),
+              height: 48,
+            ),
+            gap(10),
+            Row(
+              children: [
+                Expanded(
+                  child: SecondaryButton(
+                    'EXTEND WINDOW',
+                    () => extend(e),
+                    height: 48,
+                  ),
                 ),
-              ),
-              space(10),
-              Expanded(
-                child: SecondaryButton(
-                  'END EVENT',
-                  finish,
-                  height: 48,
-                  color: n.danger,
+                space(10),
+                Expanded(
+                  child: SecondaryButton(
+                    'END EVENT',
+                    finish,
+                    height: 48,
+                    color: n.danger,
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
           gap(18),
           const DashedDivider(solid: true),
           gap(12),
@@ -282,7 +303,7 @@ class _Manage extends ConsumerState<Manage> {
               height: 43,
               child: Row(
                 children: [
-                  Avatar(initials(person.name).characters.first),
+                  Avatar(person.id),
                   space(10),
                   Expanded(child: InkText(person.name)),
                   Caption(person.time),

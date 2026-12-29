@@ -2,10 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/repositories/providers.dart';
+import 'package:nimbus/data/saved_events.dart';
 import 'package:nimbus/data/session.dart';
+import 'package:nimbus/data/clock.dart';
 
 /// Holds the latest [AppData]. It loads itself the first time a screen reads
-/// it, and again for another account. Call [AppDataNotifier.refresh] with the
+/// it, and again for another account. Each part shows as soon as it arrives.
+/// The events start with the copy that the phone kept. Call [AppDataNotifier.refresh] with the
 /// changed parts after anything that changes the data on the server.
 final appDataProvider = NotifierProvider<AppDataNotifier, AppData>(
   AppDataNotifier.new,
@@ -19,6 +22,17 @@ class AppDataNotifier extends Notifier<AppData> {
 
   /// The full load on its way, and how long ago the last one succeeded.
   Future<bool>? _running;
+
+  /// What a full load asks for separately, so that nothing waits for the
+  /// slowest answer, and the latest request of each.
+  static const _groups = [
+    {Part.events},
+    {Part.points, Part.clubs},
+    {Part.managed},
+    {Part.feedback},
+  ];
+  final _answers = <Part, Future<bool>>{};
+  String? _email;
   Stopwatch? _age;
   Future<void>? _more;
 
@@ -29,8 +43,30 @@ class AppDataNotifier extends Notifier<AppData> {
     }
     _running = _more = null;
     _age = null;
-    if (ref.watch(sessionProvider) != null) Future.microtask(fresh);
-    return AppData.empty;
+    _answers.clear();
+    final before = _email, email = _email = ref.watch(sessionProvider)?.email;
+    final saved = ref.watch(savedEventsProvider);
+    if (email == null) {
+      // At the first build the session is still being restored.
+      if (before != null) saved?.clear();
+      return AppData.empty;
+    }
+    Future.microtask(fresh);
+    final copy = saved?.read(email, ref.read(nowProvider)());
+    if (copy == null) return AppData.empty;
+    final events = copy.events;
+    return AppData.empty.merge(
+      AppData(
+        student: AppData.empty.student,
+        events: events,
+        confirmed: {
+          for (final e in events)
+            if (e.markedAt != null) e.id,
+        },
+        updatedAt: copy.at,
+      ),
+      const {Part.events},
+    );
   }
 
   /// Loads everything unless that happened less than [within] ago. Calls made
@@ -43,20 +79,36 @@ class AppDataNotifier extends Notifier<AppData> {
     return _running ?? refresh();
   }
 
+  /// Like [fresh], but waits for [part] only.
+  Future<bool> ready(Part part) {
+    final all = fresh();
+    return _answers[part] ?? all;
+  }
+
   /// Loads [parts], or everything. Returns false when the server could not be
   /// reached.
   Future<bool> refresh([Set<Part> parts = const {...Part.values}]) {
     if (!ref.mounted) return Future.value(false);
-    final loading = _refresh(parts);
-    if (parts.length < Part.values.length) return loading;
+    final load = ++_load;
+    if (parts.length < Part.values.length) return _refresh(parts, load);
+    final answers = [for (final group in _groups) _refresh(group, load)];
+    for (final (i, group) in _groups.indexed) {
+      for (final part in group) {
+        _answers[part] = answers[i];
+      }
+    }
+    final loading = Future.wait(answers).then((reached) {
+      final all = !reached.contains(false);
+      _age = all ? (Stopwatch()..start()) : null;
+      return all;
+    });
     late final Future<bool> running;
     return _running = running = loading.whenComplete(() {
       if (_running == running) _running = null;
     });
   }
 
-  Future<bool> _refresh(Set<Part> parts) async {
-    final load = ++_load;
+  Future<bool> _refresh(Set<Part> parts, int load) async {
     try {
       final next = await ref.read(bootstrapRepositoryProvider).bootstrap(parts);
       if (!ref.mounted) return true;
@@ -68,9 +120,12 @@ class AppDataNotifier extends Notifier<AppData> {
       for (final part in newer) {
         _shown[part] = load;
       }
-      final full = parts.length == Part.values.length;
-      if (full) _age = Stopwatch()..start();
-      state = state.merge(next, newer, full: full);
+      state = state.merge(next, newer);
+      if (newer.contains(Part.events) && _email != null) {
+        ref
+            .read(savedEventsProvider)
+            ?.write(_email!, next.events, next.updatedAt!);
+      }
       return true;
     } on StateError {
       return false;

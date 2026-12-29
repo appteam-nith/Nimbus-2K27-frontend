@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/models/models.dart';
 
@@ -57,6 +59,9 @@ abstract interface class FeedbackRepository {
   Future<List<Event>> pendingFeedback();
 }
 
+/// A new poster for an event as a JPG or PNG [file], or null to remove it.
+typedef PosterChange = ({Uint8List? file});
+
 abstract interface class AdminRepository {
   /// Everyone who checked in to [eventId], newest first.
   Future<List<Attendee>> guests(String eventId);
@@ -72,7 +77,8 @@ abstract interface class AdminRepository {
   /// from students. [Status.live] publishes it. Returns it with its id.
   /// Throws [SavedAsDraft] when it was created but not published.
   /// [clubId] is for the app team, which creates events for any club.
-  Future<Event> saveEvent(Event event, {String? clubId});
+  /// Without a [poster] the event keeps the one it has.
+  Future<Event> saveEvent(Event event, {String? clubId, PosterChange? poster});
 
   /// Moves the time check-in closes for a live event to [end], such as
   /// `1:00 PM`.
@@ -83,6 +89,10 @@ abstract interface class AdminRepository {
 
   /// The attendee list of [eventId] as a CSV file.
   Future<String> attendanceCsv(String eventId);
+
+  /// Gives a club a new square [png] on the leaderboard. An organizer may
+  /// change the own club only, the app team every one.
+  Future<void> setClubLogo(String clubId, Uint8List png);
 
   /// Who won [eventId], best first. Empty until the winners are declared.
   Future<List<Winner>> winners(String eventId);

@@ -31,7 +31,8 @@ class ApiClient {
   final Uri base;
   final SecretStore store;
   final http.Client _http;
-  static const _timeout = Duration(seconds: 15);
+  static const _timeout = Duration(seconds: 15),
+      _upload = Duration(seconds: 60);
   static const _key = 'session', _deviceKey = 'device-id';
 
   /// Who is signed in, or null. It turns null when the server ends the session.
@@ -105,6 +106,10 @@ class ApiClient {
 
   Future<Json> put(String path, Json body) async =>
       await _call('PUT', path, body: body) as Json;
+
+  /// Uploads a JPG or PNG [file].
+  Future<Json> putPicture(String path, Uint8List file) async =>
+      await _call('PUT', path, body: file) as Json;
   Future<Json> delete(String path) async => await _call('DELETE', path) as Json;
 
   /// For the endpoints that sign in or out.
@@ -117,7 +122,7 @@ class ApiClient {
   Future<Object> _call(
     String method,
     String path, {
-    Json? body,
+    Object? body,
     bool signedIn = true,
     bool raw = false,
   }) async {
@@ -172,12 +177,17 @@ class ApiClient {
   Future<http.Response> _send(
     String method,
     String path,
-    Json? body,
+    Object? body,
     String? token,
   ) async {
     final request = http.Request(method, Uri.parse('$base$path'));
     if (token != null) request.headers['authorization'] = 'Bearer $token';
-    if (body != null) {
+    if (body is Uint8List) {
+      request.headers['content-type'] = body.first == 0xff
+          ? 'image/jpeg'
+          : 'image/png';
+      request.bodyBytes = body;
+    } else if (body != null) {
       request.headers['content-type'] = 'application/json';
       request.body = jsonEncode(body);
     }
@@ -185,7 +195,7 @@ class ApiClient {
       return await _http
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(_timeout);
+          .timeout(body is Uint8List ? _upload : _timeout);
     } on Exception catch (e) {
       throw StateError('No connection: $e');
     }

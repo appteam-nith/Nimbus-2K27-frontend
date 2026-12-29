@@ -161,7 +161,7 @@ class _Accounts extends ConsumerState<Accounts> {
           constraints: const BoxConstraints(minHeight: 56),
           child: Row(
             children: [
-              Avatar(initials(a.name).characters.firstOrNull ?? '?'),
+              Avatar(a.id),
               space(10),
               Expanded(
                 child: Column(

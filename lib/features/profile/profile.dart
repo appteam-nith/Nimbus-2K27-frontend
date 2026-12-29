@@ -182,14 +182,16 @@ class _Profile extends ConsumerState<Profile> {
                 size: 12,
                 tight: true,
               ),
-              TextLinkButton(
-                deleting ? 'Deleting ...' : 'Delete account',
-                deleteAccount,
-                size: 12,
-                color: n.danger,
-                tight: true,
-              ),
             ],
+          ),
+        ),
+        Center(
+          child: TextLinkButton(
+            deleting ? 'Deleting ...' : 'Delete account',
+            deleteAccount,
+            size: 12,
+            color: n.danger,
+            tight: true,
           ),
         ),
       ],

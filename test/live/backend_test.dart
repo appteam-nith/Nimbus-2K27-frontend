@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/api/qr.dart';
 import 'package:nimbus/data/api/repository.dart';
 import 'package:nimbus/data/api/store.dart';
 import 'package:nimbus/data/models/models.dart';
+import 'package:nimbus/data/repositories/contracts.dart';
 
 /// Runs the whole event journey against a development backend that was filled
 /// with `npm run db:seed`. It creates events there, so never point it at the
@@ -40,12 +44,30 @@ void main() {
         endsAt: now.add(const Duration(minutes: 30)),
         status: Status.live,
         tier: Tier.small,
+        type: EventType.game,
       ),
     );
     final event = await publish('Live test'), other = await publish('Other');
     final before = await phone.bootstrap();
     expect(before.find(event.id)!.status, Status.live);
     expect(before.find(event.id)!.club, club.session.value!.club);
+    expect(before.find(event.id)!.type, EventType.game);
+
+    // Another poster gets another address, and none gives the event its old look.
+    final file = File('assets/avatars/fox.png').readAsBytesSync();
+    Future<String?> poster(PosterChange change) async {
+      await desk.saveEvent(event, poster: change);
+      return (await phone.bootstrap()).find(event.id)!.poster;
+    }
+
+    expect(before.find(event.id)!.poster, isNull);
+    final first = await poster((file: file));
+    for (final size in ['', '&size=small']) {
+      final answer = await http.get(Uri.parse('$first$size'));
+      expect(answer.headers['content-type'], 'image/webp');
+    }
+    expect(await poster((file: file)), isNot(first));
+    expect(await poster((file: null)), isNull);
     expect(
       (await phone.events(now)).map((e) => e.id),
       containsAll([event.id, other.id]),
@@ -114,6 +136,20 @@ void main() {
       absent.post('/events/${event.id}/feedback', {'rating': 5}),
       throwsA(
         isA<ApiException>().having((e) => e.code, 'code', 'NOT_ATTENDED'),
+      ),
+    );
+
+    // Everyone gets the picture that the club uploads.
+    final picture = File('assets/avatars/fox.png').readAsBytesSync();
+    final own = club.session.value!.clubId!;
+    await desk.setClubLogo(own, picture);
+    final board = await phone.leaders(true);
+    final logo = board.firstWhere((c) => c.id == own).logo!;
+    expect(await http.readBytes(Uri.parse(logo)), picture);
+    await expectLater(
+      desk.setClubLogo(board.firstWhere((c) => c.id != own).id, picture),
+      throwsA(
+        isA<ApiException>().having((e) => e.code, 'code', 'NOT_YOUR_CLUB'),
       ),
     );
 

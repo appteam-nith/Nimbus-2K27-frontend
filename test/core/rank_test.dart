@@ -13,6 +13,7 @@ class _Semester extends Campus {
   static const name = 'A student with a long name that spans multiple lines';
   @override
   User get student => (
+    id: '',
     name: name,
     roll: '22BCS045',
     course: 'CSE',
@@ -24,10 +25,10 @@ class _Semester extends Campus {
   @override
   List<LeaderEntry> get ranking => [
     if (rank != 0) ...[
-      (name: name, points: 600),
-      (name: 'B', points: 520),
-      (name: 'C', points: 480),
-      (name: name, points: 300),
+      const LeaderEntry(name, 600),
+      const LeaderEntry('B', 520),
+      const LeaderEntry('C', 480),
+      const LeaderEntry(name, 300),
     ],
   ];
 }

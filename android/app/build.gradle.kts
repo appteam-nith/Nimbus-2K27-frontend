@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -10,6 +11,23 @@ plugins {
 val releaseKey = Properties().apply {
     val file = rootProject.file("key.properties")
     if (file.exists()) file.inputStream().use { load(it) }
+}
+
+// Without an API_URL the app shows demo data. Such a build must never reach the Play Store,
+// so the release key refuses it. Flutter passes the values of config.json on like this.
+if (!releaseKey.isEmpty) {
+    val apiUrl = (findProperty("dart-defines") as String? ?: "").split(",")
+        .map { String(Base64.getDecoder().decode(it)) }
+        .firstOrNull { it.startsWith("API_URL=") }?.substringAfter("=") ?: ""
+    gradle.taskGraph.whenReady {
+        val release = allTasks.any { it.project == project && it.name == "compileFlutterBuildRelease" }
+        if (release && !apiUrl.startsWith("https://")) {
+            throw GradleException(
+                "This release would show demo data, because API_URL is not the https address of the " +
+                    "server. Add --dart-define-from-file=config.json and check API_URL in config.json."
+            )
+        }
+    }
 }
 
 android {

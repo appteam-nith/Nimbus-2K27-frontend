@@ -84,7 +84,7 @@ to the available width, not hard-coded dots.
 - Section rhythm: 8 / 12 / 16 / 24 / 32. Row pitch in lists: 38 (leaderboard), event rows ~64 (verify).
 - Strokes: **1** (hairlines), **1.5**, **1.75**, **2** (button and card borders, ink colour). Focus/typing field:
   accent colour stroke, 1.75–2.
-- Radius: **0** (square) by default. Avatars are circles; club avatars on the club leaderboard are 24 px squares.
+- Radius: **0** (square) by default. Avatars are circles; club pictures are squares.
   Tiny radii (1–3) appear only on small badges (verify). Do not round buttons.
 - Dashed divider: dash 4, gap 3, `hairline` colour, 1 px (`DashedDivider` widget).
 
@@ -128,7 +128,8 @@ A white (light) / `#1D1D1F` (dark) sheet inset on the page, containing most scre
 | `DashedDivider` | section 4 |
 | `InputField` | label caps 12, value 14, 1 px `hairline` border; **focused**: accent border + caret; `⌄` dropdown glyph for venue |
 | `ConfirmSheet` | straight-edge bottom sheet receipt for log out / end event / cancel event / failures |
-| `Avatar` | circle with initial letter (students), 24 px square (clubs) |
+| `Avatar` | circle with one of the 24 pictures in `assets/avatars/`, picked from the account id, so it never changes |
+| `ClubLogo` | square with the picture of the club, or its first letter without one |
 | `PodiumBar` | Section 8 |
 | `QrView` | white backing, black modules, quiet zone; use `qr_flutter` |
 | `ScannerOverlay` | viewfinder frame 280 x 300 region with corner brackets, scan line |

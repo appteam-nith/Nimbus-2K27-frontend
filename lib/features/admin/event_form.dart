@@ -16,10 +16,12 @@ import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/features/admin/desk.dart';
 import 'package:nimbus/features/admin/event_time.dart';
+import 'package:nimbus/features/admin/poster_field.dart';
 import 'package:nimbus/features/admin/shell.dart';
 import 'package:nimbus/features/team/pick_club.dart';
 import 'package:nimbus/core/widgets/confirm.dart';
 import 'package:nimbus/core/widgets/input.dart';
+import 'package:nimbus/core/widgets/type_chips.dart';
 
 final _dash = RegExp('[–-]'), _period = RegExp(r'[aApP][mM]$');
 
@@ -49,7 +51,31 @@ class _EventForm extends ConsumerState<EventForm> {
   late DateTime date =
       source?.start(ref.read(nowProvider)()) ?? ref.read(nowProvider)();
   late Tier tier = source?.tier ?? Tier.standard;
+  late EventType? type = source?.type;
+  PosterChange? poster;
   bool saving = false;
+
+  /// What the page held when it opened, to know whether anything changed.
+  late final String opened;
+  String get entries => [
+    for (final v in values) v.text.trim(),
+    date.year,
+    tier.name,
+    type?.name,
+  ].join('\n');
+
+  @override
+  void initState() {
+    super.initState();
+    opened = entries;
+    // The save button wakes up with the first change.
+    if (edit != null) {
+      for (final c in values) {
+        c.addListener(() => setState(() {}));
+      }
+    }
+  }
+
   @override
   void dispose() {
     clubName.dispose();
@@ -75,6 +101,10 @@ class _EventForm extends ConsumerState<EventForm> {
     }
     if (pickingClub && owner == null) {
       snack('Choose the club that runs it.');
+      return;
+    }
+    if (edit == null && type == null) {
+      snack('Choose the type of event.');
       return;
     }
     final times = strings.last.split(_dash).map((t) => t.trim()).toList();
@@ -105,6 +135,8 @@ class _EventForm extends ConsumerState<EventForm> {
       endsAt: demo ? null : at(date, clockMinutes(end)!),
       count: edit?.count ?? 0,
       tier: tier,
+      type: type,
+      poster: edit?.poster,
     );
     late Event saved;
     setState(() => saving = true);
@@ -113,7 +145,7 @@ class _EventForm extends ConsumerState<EventForm> {
         context,
         () async => saved = await ref
             .read(adminRepositoryProvider)
-            .saveEvent(event, clubId: owner?.id),
+            .saveEvent(event, clubId: owner?.id, poster: poster),
       );
       if (!done) return;
     } on SavedAsDraft catch (e) {
@@ -159,6 +191,7 @@ class _EventForm extends ConsumerState<EventForm> {
 
   List<Widget> actions() {
     final e = edit;
+    final changed = entries != opened || poster != null;
     if (e == null) {
       return [
         PrimaryButton('PUBLISH EVENT', () => save(Status.live), height: 48),
@@ -170,11 +203,19 @@ class _EventForm extends ConsumerState<EventForm> {
       return [
         PrimaryButton('PUBLISH EVENT', () => save(Status.live), height: 48),
         gap(10),
-        SecondaryButton('SAVE CHANGES', () => save(Status.draft), height: 48),
+        SecondaryButton(
+          'SAVE CHANGES',
+          changed ? () => save(Status.draft) : null,
+          height: 48,
+        ),
       ];
     }
     return [
-      PrimaryButton('SAVE CHANGES', () => save(e.status), height: 48),
+      PrimaryButton(
+        'SAVE CHANGES',
+        changed ? () => save(e.status) : null,
+        height: 48,
+      ),
       gap(10),
       SecondaryButton(
         'CANCEL EVENT',
@@ -308,6 +349,12 @@ class _EventForm extends ConsumerState<EventForm> {
             ],
           ),
           gap(12),
+          PosterField(
+            edit?.poster,
+            poster,
+            (change) => setState(() => poster = change),
+          ),
+          gap(12),
           if (pickingClub) ...[
             InputField(
               'CLUB',
@@ -328,6 +375,8 @@ class _EventForm extends ConsumerState<EventForm> {
           gap(8),
           field(3),
           gap(8),
+          TypePicker(type, (value) => setState(() => type = value)),
+          gap(4),
           LeaderLine(
             'POINTS PER CHECK-IN',
             '+$checkInPoints FIXED',

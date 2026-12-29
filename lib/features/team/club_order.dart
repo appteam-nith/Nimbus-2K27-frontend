@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/spacing.dart';
 import 'package:nimbus/core/theme/type.dart';
+import 'package:nimbus/core/widgets/avatar.dart';
 import 'package:nimbus/core/widgets/confirm.dart';
 import 'package:nimbus/core/widgets/input.dart';
 import 'package:nimbus/core/widgets/ui.dart';
@@ -12,6 +13,7 @@ import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/data/repositories/contracts.dart';
 import 'package:nimbus/data/repositories/providers.dart';
+import 'package:nimbus/features/admin/club_picture.dart';
 import 'package:nimbus/features/admin/shell.dart';
 
 /// The club leaderboard as the app team arranges it. Clubs have no points.
@@ -84,6 +86,13 @@ class _ClubOrder extends ConsumerState<ClubOrder> {
     }
   }
 
+  Future<void> picture(ClubItem club) async {
+    if (busy) return;
+    setState(() => busy = true);
+    if (await changeClubPicture(context, ref, club.id)) await load();
+    if (mounted) setState(() => busy = false);
+  }
+
   Widget action(String label, Widget icon, VoidCallback? tap) => IconButton(
     tooltip: label,
     onPressed: busy ? null : tap,
@@ -104,7 +113,7 @@ class _ClubOrder extends ConsumerState<ClubOrder> {
       BackLink(() => back(context), inset: 10),
       const InkText('CLUB RANKING', size: 32),
       gap(4),
-      const Caption('Students see the clubs in this order'),
+      const Caption('Students see this order. Tap a picture to change it.'),
       gap(6),
     ],
     bottom: [
@@ -134,7 +143,13 @@ class _ClubOrder extends ConsumerState<ClubOrder> {
     children: [
       Row(
         children: [
-          SizedBox(width: 28, child: Caption('${i + 1}', bold: true)),
+          SizedBox(width: 26, child: Caption('${i + 1}', bold: true)),
+          action(
+            'Change the picture of ${club.name}',
+            ClubLogo(club.name, club.logo, size: 32),
+            () => picture(club),
+          ),
+          space(8),
           Expanded(child: InkText(club.name)),
           action(
             'Move ${club.name} up',

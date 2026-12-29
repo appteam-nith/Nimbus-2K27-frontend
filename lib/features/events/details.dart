@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
+import 'package:nimbus/core/widgets/poster.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/data/time.dart';
@@ -31,6 +32,11 @@ class Details extends StatelessWidget {
         ? 'OPENS IN ${span(start.difference(now))}'
         : 'OPENS SOON';
   }
+
+  static Widget _fact(String label, String value) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [Caption(label, bold: true), gap(4), InkText(value)],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -134,8 +140,15 @@ class Details extends StatelessWidget {
         children: [
           BackLink(back),
           gap(4),
+          if (event.poster case final poster?) ...[
+            BigPoster(poster, event.title),
+            gap(14),
+          ],
           Caption(
-            event.club.toUpperCase(),
+            [
+              if (event.club.isNotEmpty) event.club.toUpperCase(),
+              ?event.type?.label,
+            ].join(' · '),
             bold: true,
             color: n.accent,
             tracking: 1,
@@ -145,15 +158,33 @@ class Details extends StatelessWidget {
           gap(7),
           const DashedDivider(),
           gap(12),
-          const Caption('WHEN', bold: true),
-          gap(4),
-          InkText(
-            '${event.day.toUpperCase()} · ${event.sessions.isEmpty ? event.time : event.time.split(' ').first}${event.sessions.isEmpty ? '' : '–${event.end}'}',
-          ),
-          gap(10),
-          const Caption('WHERE', bold: true),
-          gap(4),
-          InkText(event.venue.toUpperCase()),
+          // Side by side under a poster, to keep the button close.
+          if (event.poster != null)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: _fact(
+                    'WHEN',
+                    '${event.day.toUpperCase()}\n${event.time}–${event.end}',
+                  ),
+                ),
+                space(12),
+                Expanded(
+                  flex: 4,
+                  child: _fact('WHERE', event.venue.toUpperCase()),
+                ),
+              ],
+            )
+          else ...[
+            _fact(
+              'WHEN',
+              '${event.day.toUpperCase()} · ${event.sessions.isEmpty ? event.time : event.time.split(' ').first}${event.sessions.isEmpty ? '' : '–${event.end}'}',
+            ),
+            gap(10),
+            _fact('WHERE', event.venue.toUpperCase()),
+          ],
           gap(13),
           if (event.description.isNotEmpty) ...[
             Caption(event.description),

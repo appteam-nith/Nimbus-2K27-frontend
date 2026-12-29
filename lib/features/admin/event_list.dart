@@ -1,5 +1,6 @@
 import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/app_data.dart';
+import 'package:nimbus/data/models/app_data.dart';
 import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
@@ -31,7 +32,7 @@ class _AdminEvents extends ConsumerState<AdminEvents> {
   late bool loading =
       widget.variant.startsWith('loading') ||
       widget.variant.isEmpty &&
-          (demo || ref.read(appDataProvider).updatedAt == null);
+          (demo || ref.read(appDataProvider).at(Part.managed) == null);
   @override
   void initState() {
     super.initState();
@@ -41,7 +42,7 @@ class _AdminEvents extends ConsumerState<AdminEvents> {
   Future<void> open() async {
     await (demo
         ? Future<void>.delayed(Motion.beat * 2)
-        : ref.read(appDataProvider.notifier).fresh());
+        : ref.read(appDataProvider.notifier).ready(Part.managed));
     if (mounted && loading) setState(() => loading = false);
   }
 

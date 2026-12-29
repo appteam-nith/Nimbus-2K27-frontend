@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:nimbus/core/theme/nimbus_theme.dart';
 import 'package:nimbus/core/theme/type.dart';
 import 'package:nimbus/core/theme/spacing.dart';
+import 'package:nimbus/core/widgets/avatar.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/core/paint/medal.dart';
@@ -18,7 +19,7 @@ class Podium extends StatelessWidget {
   final Animation<double> progress;
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 150,
+    height: 190,
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -73,6 +74,10 @@ class PodiumBar extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Column(
               children: [
+                clubs
+                    ? ClubLogo(entry.name, entry.logo, size: 36)
+                    : Avatar(entry.id, size: 36),
+                gap(4),
                 InkText(
                   clubs && entry.name.length > 14
                       ? entry.name.replaceFirst(' ', '\n')

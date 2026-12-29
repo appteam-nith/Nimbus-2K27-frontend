@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:nimbus/data/mock/display_codes.dart';
 import 'package:nimbus/data/mock/decode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,6 +44,7 @@ class Campus
         1 +
         students.where((s) => s.name != user.name && s.points > points).length;
     return (
+      id: user.id,
       name: user.name,
       roll: user.roll,
       course: user.course,
@@ -57,7 +60,7 @@ class Campus
     return [
       for (final entry in students)
         if (entry.name != me.name) entry,
-      (name: me.name, points: me.points),
+      LeaderEntry(me.name, me.points),
       ...nextStudents,
     ]..sort((a, b) => b.points.compareTo(a.points));
   }
@@ -176,11 +179,7 @@ class Campus
   @override
   Future<List<LeaderEntry>> leaders(bool showClubs, {int offset = 0}) async {
     await network.delay();
-    return (showClubs
-            ? [for (final c in clubList) (name: c.name, points: 0)]
-            : ranking)
-        .skip(offset)
-        .toList();
+    return (showClubs ? _clubBoard : ranking).skip(offset).toList();
   }
 
   @override
@@ -201,7 +200,7 @@ class Campus
     return AppData(
       student: student,
       ranking: ranking,
-      clubs: [for (final c in clubList) (name: c.name, points: 0)],
+      clubs: _clubBoard,
       history: receipts,
       managed: List.of(managed),
       events: [
@@ -245,9 +244,18 @@ class Campus
   }
 
   @override
-  Future<Event> saveEvent(Event event, {String? clubId}) async {
-    if (event.id.isEmpty) {
-      return saveEvent(event.withId('club-${managed.length}'));
+  Future<Event> saveEvent(
+    Event event, {
+    String? clubId,
+    PosterChange? poster,
+  }) async {
+    if (event.id.isEmpty) event = event.withId('club-${managed.length}');
+    if (poster != null) {
+      event = event.withPoster(
+        poster.file == null
+            ? null
+            : Uri.dataFromBytes(poster.file!, mimeType: 'image/png').toString(),
+      );
     }
     final index = managed.indexWhere((e) => e.id == event.id);
     if (index < 0) {
@@ -397,15 +405,29 @@ class Campus
   Future<void> reversePoints(String entryId) async => reversed.add(entryId);
 
   final clubList = <ClubItem>[
-    for (final name in fixtures.clubs) (id: name, name: name),
+    for (final name in fixtures.clubs) (id: name, name: name, logo: null),
   ];
+
+  List<LeaderEntry> get _clubBoard => [
+    for (final c in clubList) LeaderEntry(c.name, 0, id: c.id, logo: c.logo),
+  ];
+
+  @override
+  Future<void> setClubLogo(String clubId, Uint8List png) async {
+    final i = clubList.indexWhere((c) => c.id == clubId);
+    clubList[i] = (
+      id: clubId,
+      name: clubList[i].name,
+      logo: Uri.dataFromBytes(png, mimeType: 'image/png').toString(),
+    );
+  }
 
   @override
   Future<List<ClubItem>> clubs() async => [...clubList];
 
   @override
   Future<void> addClub(String name) async =>
-      clubList.add((id: name, name: name));
+      clubList.add((id: name, name: name, logo: null));
 
   @override
   Future<void> moveClub(String id, {required bool up}) async {

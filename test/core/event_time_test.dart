@@ -86,6 +86,8 @@ void main() {
 
     text(3).text = '11:00 AM – 10:00 AM';
     await tester.enterText(fields.first, 'Late Finish');
+    await tester.ensureVisible(find.text('PUBLISH EVENT'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('PUBLISH EVENT'));
     await tester.pump();
     expect(
