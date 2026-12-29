@@ -244,9 +244,18 @@ class Campus
   }
 
   @override
-  Future<Event> saveEvent(Event event, {String? clubId}) async {
-    if (event.id.isEmpty) {
-      return saveEvent(event.withId('club-${managed.length}'));
+  Future<Event> saveEvent(
+    Event event, {
+    String? clubId,
+    PosterChange? poster,
+  }) async {
+    if (event.id.isEmpty) event = event.withId('club-${managed.length}');
+    if (poster != null) {
+      event = event.withPoster(
+        poster.file == null
+            ? null
+            : Uri.dataFromBytes(poster.file!, mimeType: 'image/png').toString(),
+      );
     }
     final index = managed.indexWhere((e) => e.id == event.id);
     if (index < 0) {

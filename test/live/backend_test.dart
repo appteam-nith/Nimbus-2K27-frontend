@@ -8,6 +8,7 @@ import 'package:nimbus/data/api/qr.dart';
 import 'package:nimbus/data/api/repository.dart';
 import 'package:nimbus/data/api/store.dart';
 import 'package:nimbus/data/models/models.dart';
+import 'package:nimbus/data/repositories/contracts.dart';
 
 /// Runs the whole event journey against a development backend that was filled
 /// with `npm run db:seed`. It creates events there, so never point it at the
@@ -51,6 +52,22 @@ void main() {
     expect(before.find(event.id)!.status, Status.live);
     expect(before.find(event.id)!.club, club.session.value!.club);
     expect(before.find(event.id)!.type, EventType.game);
+
+    // Another poster gets another address, and none gives the event its old look.
+    final file = File('assets/avatars/fox.png').readAsBytesSync();
+    Future<String?> poster(PosterChange change) async {
+      await desk.saveEvent(event, poster: change);
+      return (await phone.bootstrap()).find(event.id)!.poster;
+    }
+
+    expect(before.find(event.id)!.poster, isNull);
+    final first = await poster((file: file));
+    for (final size in ['', '&size=small']) {
+      final answer = await http.get(Uri.parse('$first$size'));
+      expect(answer.headers['content-type'], 'image/webp');
+    }
+    expect(await poster((file: file)), isNot(first));
+    expect(await poster((file: null)), isNull);
     expect(
       (await phone.events(now)).map((e) => e.id),
       containsAll([event.id, other.id]),

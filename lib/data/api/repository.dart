@@ -31,21 +31,21 @@ class ApiRepository
   static EventType? _type(Object? name) =>
       EventType.values.asNameMap()['$name'.toLowerCase()];
 
-  static Event _event(Json e, Status status, {DateTime? markedAt}) =>
-      Event.dated(
-        e['id'] as String,
-        e['title'] as String,
-        e['venue'] as String? ?? '',
-        startsAt: _time(e['startTime']),
-        endsAt: _time(e['endTime']),
-        status: status,
-        club: (e['club'] as Json?)?['name'] as String? ?? '',
-        description: e['description'] as String? ?? '',
-        markedAt: markedAt == null ? null : clockLabel(markedAt),
-        count: e['attendanceCount'] as int? ?? 0,
-        tier: _tier(e['pointTier']),
-        type: _type(e['type']),
-      );
+  Event _event(Json e, Status status, {DateTime? markedAt}) => Event.dated(
+    e['id'] as String,
+    e['title'] as String,
+    e['venue'] as String? ?? '',
+    startsAt: _time(e['startTime']),
+    endsAt: _time(e['endTime']),
+    status: status,
+    club: (e['club'] as Json?)?['name'] as String? ?? '',
+    description: e['description'] as String? ?? '',
+    markedAt: markedAt == null ? null : clockLabel(markedAt),
+    count: e['attendanceCount'] as int? ?? 0,
+    tier: _tier(e['pointTier']),
+    type: _type(e['type']),
+    poster: _picture(e['posterUrl']),
+  );
 
   /// Every published event.
   Future<List<Event>> _events() async {
@@ -95,8 +95,8 @@ class ApiRepository
   }
 
   /// The server sends its own pictures as a path below the API address.
-  String? _logo(Json club) {
-    final url = club['logoUrl'] as String?;
+  String? _picture(Object? address) {
+    final url = address as String?;
     return url != null && url.startsWith('/') ? '${api.base}$url' : url;
   }
 
@@ -104,7 +104,7 @@ class ApiRepository
     e['name'] as String,
     e['totalPoints'] as int? ?? 0,
     id: (e['userId'] ?? e['id']) as String?,
-    logo: _logo(e),
+    logo: _picture(e['logoUrl']),
   );
 
   Future<Json> _board(String name, [int offset = 0]) =>
@@ -359,7 +359,11 @@ class ApiRepository
   }
 
   @override
-  Future<Event> saveEvent(Event event, {String? clubId}) async {
+  Future<Event> saveEvent(
+    Event event, {
+    String? clubId,
+    PosterChange? poster,
+  }) async {
     String iso(DateTime time) => time.toUtc().toIso8601String();
     final body = {
       'title': event.title,
@@ -377,6 +381,20 @@ class ApiRepository
           })
         : await api.patch('/events/${event.id}', body);
     final saved = data['event'] as Json;
+    if (poster != null) {
+      final path = '/events/${saved['id']}/poster';
+      try {
+        poster.file == null
+            ? await api.delete(path)
+            : await api.putPicture(path, poster.file!);
+      } on Object catch (e) {
+        // Trying again would create the event twice.
+        if (created) {
+          throw SavedAsDraft('The poster is missing. ${failure(e)}');
+        }
+        rethrow;
+      }
+    }
     if (event.status == Status.live && saved['status'] == 'draft') {
       try {
         await api.post('/events/${saved['id']}/publish');
@@ -410,7 +428,7 @@ class ApiRepository
 
   @override
   Future<void> setClubLogo(String clubId, Uint8List png) =>
-      api.putPng('/leaderboards/clubs/$clubId/logo', png);
+      api.putPicture('/leaderboards/clubs/$clubId/logo', png);
 
   @override
   Future<List<Winner>> winners(String eventId) async {
@@ -511,7 +529,11 @@ class ApiRepository
   @override
   Future<List<ClubItem>> clubs() async => [
     for (final c in _items(await _board('clubs')))
-      (id: c['id'] as String, name: c['name'] as String, logo: _logo(c)),
+      (
+        id: c['id'] as String,
+        name: c['name'] as String,
+        logo: _picture(c['logoUrl']),
+      ),
   ];
 
   @override

@@ -40,6 +40,7 @@ class SavedEvents {
             'count': e.count,
             'tier': e.tier.name,
             'type': ?e.type?.name,
+            'poster': ?e.poster,
           },
       ],
     }),
@@ -81,6 +82,7 @@ class SavedEvents {
       count: e['count'] as int,
       tier: Tier.values.byName(e['tier'] as String),
       type: EventType.values.asNameMap()[e['type']],
+      poster: e['poster'] as String?,
       status: e['status'] == Status.cancelled.name
           ? Status.cancelled
           : now.isBefore(start)

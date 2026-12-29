@@ -136,6 +136,7 @@ class Event {
     this.expected,
     this.tier = Tier.standard,
     this.type,
+    this.poster,
   });
 
   /// An event with real dates. The labels follow from them.
@@ -152,6 +153,7 @@ class Event {
     this.count = 0,
     this.tier = Tier.standard,
     this.type,
+    this.poster,
   }) : sessions = const [],
        expected = null,
        time = clockLabel(startsAt),
@@ -179,6 +181,9 @@ class Event {
   /// Null for events made before the app asked for it.
   final EventType? type;
 
+  /// Where its poster is, if the club added one.
+  final String? poster;
+
   /// When the event starts. Demo labels are read in the year of [now].
   DateTime? start(DateTime now) {
     if (startsAt != null) return startsAt;
@@ -187,10 +192,17 @@ class Event {
   }
 
   Event update(Status status, {String? end, String? markedAt}) =>
-      _copy(id, status, end, markedAt);
-  Event withId(String id) => _copy(id, status, null, null);
+      _copy(id, status, end, markedAt, poster);
+  Event withId(String id) => _copy(id, status, null, null, poster);
+  Event withPoster(String? poster) => _copy(id, status, null, null, poster);
 
-  Event _copy(String id, Status status, String? end, String? markedAt) => Event(
+  Event _copy(
+    String id,
+    Status status,
+    String? end,
+    String? markedAt,
+    String? poster,
+  ) => Event(
     id,
     title,
     time,
@@ -208,5 +220,6 @@ class Event {
     expected: expected,
     tier: tier,
     type: type,
+    poster: poster,
   );
 }
