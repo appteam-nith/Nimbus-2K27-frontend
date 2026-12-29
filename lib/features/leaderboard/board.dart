@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:nimbus/data/app_data.dart';
+import 'package:nimbus/data/models/app_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/mock/network.dart';
@@ -67,7 +68,7 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
       loading =
           widget.variant.startsWith('loading') ||
           widget.variant.isEmpty &&
-              (demo || ref.read(appDataProvider).updatedAt == null);
+              (demo || ref.read(appDataProvider).at(part) == null);
     });
     final fresh = demo ? null : update();
     if (loading) {
@@ -87,7 +88,7 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
 
   /// Brings the board up to date. What is on the phone shows meanwhile.
   Future<void> update() async {
-    final reached = await ref.read(appDataProvider.notifier).fresh();
+    final reached = await ref.read(appDataProvider.notifier).ready(part);
     if (mounted && failed == reached) setState(() => failed = !reached);
   }
 
@@ -98,6 +99,7 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
   }
 
   late bool showClubs = widget.initialClubs;
+  Part get part => showClubs ? Part.clubs : Part.points;
   void select(bool value) {
     if (value == showClubs) return;
     setState(() => showClubs = value);
@@ -109,7 +111,7 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
     final n = context.n;
     final data = ref.watch(appDataProvider);
     final entries = showClubs ? data.clubs : data.ranking;
-    final updated = clockLabel(data.updatedAt ?? ref.watch(nowProvider)());
+    final updated = clockLabel(data.at(part) ?? ref.watch(nowProvider)());
     final blank = showClubs && widget.variant == 'empty';
     final pinned = !loading && !blank;
     final ranks = showClubs ? const <int>[] : ranksOf(entries);
@@ -131,7 +133,7 @@ class _Board extends ConsumerState<Board> with SingleTickerProviderStateMixin {
                     demo &&
                         ref.read(demoProvider)!.network.mode !=
                             NetworkMode.online
-                ? failed && data.updatedAt == null
+                ? failed && data.at(part) == null
                       ? 'OFFLINE · NOTHING SAVED YET'
                       : 'OFFLINE · SAVED COPY FROM $updated'
                 : showClubs

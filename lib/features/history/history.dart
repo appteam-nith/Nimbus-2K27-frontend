@@ -1,5 +1,6 @@
 import 'package:nimbus/data/repositories/providers.dart';
 import 'package:nimbus/data/app_data.dart';
+import 'package:nimbus/data/models/app_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/models/models.dart';
@@ -88,7 +89,9 @@ class _History extends ConsumerState<History> {
         if (a.at.year == open.year && a.at.month == open.month) a,
     ];
     final listed = !empty && !loading;
-    final updated = clockLabel(data.updatedAt ?? ref.watch(nowProvider)());
+    final updated = clockLabel(
+      data.at(Part.points) ?? ref.watch(nowProvider)(),
+    );
     return Scaffold(
       body: Slip(
         backInset: 13,

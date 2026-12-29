@@ -93,7 +93,7 @@ class _Events extends ConsumerState<Events> {
 
   /// Brings the events up to date. What is on the phone shows meanwhile.
   Future<void> load() async {
-    final reached = await ref.read(appDataProvider.notifier).fresh();
+    final reached = await ref.read(appDataProvider.notifier).ready(Part.events);
     if (mounted && failed == reached) setState(() => failed = !reached);
   }
 
@@ -109,7 +109,9 @@ class _Events extends ConsumerState<Events> {
   Future<void> retry() async {
     if (demo) return select(day);
     setState(() => retrying = true);
-    final reached = await ref.read(appDataProvider.notifier).refresh();
+    final data = ref.read(appDataProvider.notifier);
+    unawaited(data.refresh());
+    final reached = await data.ready(Part.events);
     if (!mounted) return;
     setState(() {
       retrying = false;
@@ -119,7 +121,7 @@ class _Events extends ConsumerState<Events> {
 
   /// Picks the events of the open day from what the app has loaded.
   void show(AppData app) {
-    final empty = app.updatedAt == null;
+    final empty = app.at(Part.events) == null;
     all = [
       for (final e in app.events)
         if (sameDay(e.startsAt!, day)) e,
@@ -368,9 +370,9 @@ class _Events extends ConsumerState<Events> {
       ],
       gap(36),
       Caption(
-        app.updatedAt == null
+        app.at(Part.events) == null
             ? 'Nothing is saved yet. Connect once to load the events.'
-            : 'Saved ${clockLabel(app.updatedAt!)}. Live status unavailable offline.',
+            : 'Saved ${clockLabel(app.at(Part.events)!)}. Live status unavailable offline.',
       ),
     ],
   );
