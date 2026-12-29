@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:nimbus/data/api/auth.dart';
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/api/store.dart';
+import 'package:nimbus/data/repositories/contracts.dart';
 
 http.Response answer(int status, Object body) => http.Response(
   jsonEncode(body),
@@ -154,16 +156,58 @@ void main() {
     expect(api.session.value, isNull);
     expect(store.values['session'], isNull);
   });
+
+  test('a wrong account is refused before the slow steps', () async {
+    var known = true;
+    final calls = <String>[];
+    final api = client((request) async {
+      calls.add('${request.method} ${request.url.path}');
+      if (request.url.path.endsWith('google')) {
+        return refuse(403, 'DISALLOWED_EMAIL_DOMAIN');
+      }
+      return known ? good({'allowed': false}) : refuse(404, 'NOT_FOUND');
+    });
+    final identity = FakeIdentity()..email = 'a@gmail.com';
+    final refused = throwsA(
+      isA<SignInRejected>().having((e) => e.email, 'email', 'a@gmail.com'),
+    );
+    // Signing out never ends here, and the answer does not wait for it.
+    await expectLater(ApiAuth(api, identity).login(), refused);
+    expect(calls, ['POST /v1/auth/check-email']);
+    expect(identity.firebase, 0);
+
+    // A server without the question refuses at sign-in.
+    known = false;
+    await expectLater(ApiAuth(api, identity).login(), refused);
+    expect(calls.last, 'POST /v1/auth/google');
+
+    // College accounts do not wait for it at all.
+    calls.clear();
+    identity.email = 'a@nith.ac.in';
+    await expectLater(ApiAuth(api, identity).login(), throwsA(anything));
+    expect(calls, ['POST /v1/auth/google']);
+  });
 }
 
 /// Google is unreachable, which must not keep a deleted account signed in.
 class FakeIdentity implements IdentityProvider {
   int forgotten = 0;
   @override
-  Future<({String email, String token})> signIn() async =>
-      (email: 'a@nith.ac.in', token: 't');
+  Future<({String email, String token})> signIn(
+    Future<void> Function(String email) check,
+  ) async {
+    await check(email);
+    firebase++;
+    return (email: email, token: 't');
+  }
+
+  String email = 'a@nith.ac.in';
+  int firebase = 0;
+
+  /// Google can take seconds to forget an account.
+  final left = Completer<void>();
   @override
-  Future<void> signOut() async {}
+  Future<void> signOut() => left.future;
   @override
   Future<void> forget() async {
     forgotten++;

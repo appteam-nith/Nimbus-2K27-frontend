@@ -16,6 +16,9 @@ const firebaseProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
 /// The *web* OAuth client id from Firebase > Authentication > Google.
 const googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
 
+/// Accounts of this domain may always sign in. The server knows the others.
+const collegeDomain = 'nith.ac.in';
+
 /// The public pages the Play Store asks for. They live in `docs/`.
 const privacyUrl = String.fromEnvironment(
   'PRIVACY_URL',
