@@ -37,6 +37,7 @@ void main() {
 
   Future<void> tap(WidgetTester tester, String label) async {
     await tester.ensureVisible(find.text(label).last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text(label).last);
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();

@@ -16,6 +16,7 @@ import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/features/admin/desk.dart';
 import 'package:nimbus/features/admin/event_time.dart';
+import 'package:nimbus/features/admin/poster_field.dart';
 import 'package:nimbus/features/admin/shell.dart';
 import 'package:nimbus/features/team/pick_club.dart';
 import 'package:nimbus/core/widgets/confirm.dart';
@@ -51,6 +52,7 @@ class _EventForm extends ConsumerState<EventForm> {
       source?.start(ref.read(nowProvider)()) ?? ref.read(nowProvider)();
   late Tier tier = source?.tier ?? Tier.standard;
   late EventType? type = source?.type;
+  PosterChange? poster;
   bool saving = false;
 
   /// What the page held when it opened, to know whether anything changed.
@@ -134,6 +136,7 @@ class _EventForm extends ConsumerState<EventForm> {
       count: edit?.count ?? 0,
       tier: tier,
       type: type,
+      poster: edit?.poster,
     );
     late Event saved;
     setState(() => saving = true);
@@ -142,7 +145,7 @@ class _EventForm extends ConsumerState<EventForm> {
         context,
         () async => saved = await ref
             .read(adminRepositoryProvider)
-            .saveEvent(event, clubId: owner?.id),
+            .saveEvent(event, clubId: owner?.id, poster: poster),
       );
       if (!done) return;
     } on SavedAsDraft catch (e) {
@@ -188,7 +191,7 @@ class _EventForm extends ConsumerState<EventForm> {
 
   List<Widget> actions() {
     final e = edit;
-    final changed = entries != opened;
+    final changed = entries != opened || poster != null;
     if (e == null) {
       return [
         PrimaryButton('PUBLISH EVENT', () => save(Status.live), height: 48),
@@ -344,6 +347,12 @@ class _EventForm extends ConsumerState<EventForm> {
               ),
               if (edit != null) EventStatus(edit!),
             ],
+          ),
+          gap(12),
+          PosterField(
+            edit?.poster,
+            poster,
+            (change) => setState(() => poster = change),
           ),
           gap(12),
           if (pickingClub) ...[

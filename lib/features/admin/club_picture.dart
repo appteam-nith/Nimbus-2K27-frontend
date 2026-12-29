@@ -29,6 +29,21 @@ final pickPictureProvider = Provider<Future<Uint8List?> Function()>(
   },
 );
 
+/// Opens the gallery for a poster. It comes no larger than the server keeps it,
+/// so that it uploads quickly.
+final pickPosterProvider = Provider<Future<Uint8List?> Function()>(
+  (ref) => () async {
+    final file = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1080,
+      maxHeight: 1920,
+      imageQuality: 92,
+      requestFullMetadata: false,
+    );
+    return file?.readAsBytes();
+  },
+);
+
 /// The middle of the picture as a small square PNG. A clear background turns
 /// white, so that a dark logo shows in the dark theme too.
 Future<Uint8List> squarePicture(Uint8List file, {int side = 160}) async {
