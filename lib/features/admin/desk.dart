@@ -10,6 +10,7 @@ import 'package:nimbus/data/clock.dart';
 import 'package:nimbus/data/session.dart';
 import 'package:nimbus/data/time.dart';
 import 'package:nimbus/data/models/models.dart';
+import 'package:nimbus/features/admin/club_picture.dart';
 import 'package:nimbus/features/admin/shell.dart';
 
 class Desk extends ConsumerWidget {
@@ -22,6 +23,10 @@ class Desk extends ConsumerWidget {
         .where((e) => [Status.upcoming, Status.draft].contains(e.status))
         .toList();
     final upcoming = planned.take(3);
+    // The app team changes every picture on the club ranking page.
+    final ownClub = ref.watch(isAppTeamProvider)
+        ? null
+        : ref.watch(sessionProvider)?.clubId;
     final now = ref.watch(nowProvider)(), today = dayLabel(now);
     final checkins = managed
         .where((e) => e.day == today)
@@ -54,6 +59,10 @@ class Desk extends ConsumerWidget {
         ),
         gap(12),
         const DashedDivider(solid: true),
+        if (ownClub != null) ...[
+          ClubPicture(ownClub),
+          const DashedDivider(solid: true),
+        ],
         if (active != null) ...[
           gap(16),
           const LeaderLine('LIVE NOW', '', null, 12),
