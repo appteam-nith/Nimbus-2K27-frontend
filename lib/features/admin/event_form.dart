@@ -20,6 +20,7 @@ import 'package:nimbus/features/admin/shell.dart';
 import 'package:nimbus/features/team/pick_club.dart';
 import 'package:nimbus/core/widgets/confirm.dart';
 import 'package:nimbus/core/widgets/input.dart';
+import 'package:nimbus/core/widgets/type_chips.dart';
 
 final _dash = RegExp('[–-]'), _period = RegExp(r'[aApP][mM]$');
 
@@ -49,7 +50,9 @@ class _EventForm extends ConsumerState<EventForm> {
   late DateTime date =
       source?.start(ref.read(nowProvider)()) ?? ref.read(nowProvider)();
   late Tier tier = source?.tier ?? Tier.standard;
+  late EventType? type = source?.type;
   bool saving = false;
+
   @override
   void dispose() {
     clubName.dispose();
@@ -75,6 +78,10 @@ class _EventForm extends ConsumerState<EventForm> {
     }
     if (pickingClub && owner == null) {
       snack('Choose the club that runs it.');
+      return;
+    }
+    if (edit == null && type == null) {
+      snack('Choose the type of event.');
       return;
     }
     final times = strings.last.split(_dash).map((t) => t.trim()).toList();
@@ -105,6 +112,7 @@ class _EventForm extends ConsumerState<EventForm> {
       endsAt: demo ? null : at(date, clockMinutes(end)!),
       count: edit?.count ?? 0,
       tier: tier,
+      type: type,
     );
     late Event saved;
     setState(() => saving = true);
@@ -328,6 +336,8 @@ class _EventForm extends ConsumerState<EventForm> {
           gap(8),
           field(3),
           gap(8),
+          TypePicker(type, (value) => setState(() => type = value)),
+          gap(4),
           LeaderLine(
             'POINTS PER CHECK-IN',
             '+$checkInPoints FIXED',

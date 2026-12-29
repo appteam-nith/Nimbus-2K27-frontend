@@ -14,6 +14,7 @@ import 'package:nimbus/data/repositories/providers.dart';
 import 'package:nimbus/data/mock/fixtures.dart';
 import 'package:nimbus/data/models/models.dart';
 import 'package:nimbus/core/widgets/avatar.dart';
+import 'package:nimbus/core/widgets/type_chips.dart';
 import 'package:nimbus/features/events/day_strip.dart';
 import 'package:nimbus/features/events/event_row.dart';
 import 'package:nimbus/features/events/feedback.dart';
@@ -35,7 +36,12 @@ class _Events extends ConsumerState<Events> {
   late DateTime day = demo && widget.variant == 'empty'
       ? DateTime(2025, 12, 21)
       : ref.read(nowProvider)();
-  late List<Event> items = demo ? schedule.take(5).toList() : const [];
+
+  /// The events of the open day, and those of them the filter lets through.
+  late List<Event> all = demo ? schedule.take(5).toList() : const [];
+  EventType? type;
+  bool fits(Event e) => type == null || e.type == type;
+  List<Event> get items => all.where(fits).toList();
   AppLifecycleListener? lifecycle;
   Timer? waiting;
   bool loading = false;
@@ -59,10 +65,10 @@ class _Events extends ConsumerState<Events> {
     });
     if (!demo) return;
     variant = widget.variant;
-    if (variant == 'many') items = schedule;
+    if (variant == 'many') all = schedule;
     if (variant == 'two') {
-      items = items.take(4).toList();
-      items[2] = Event(
+      all = all.take(4).toList();
+      all[2] = Event(
         'hack',
         schedule[2].title,
         '11:00 AM',
@@ -114,7 +120,7 @@ class _Events extends ConsumerState<Events> {
   /// Picks the events of the open day from what the app has loaded.
   void show(AppData app) {
     final empty = app.updatedAt == null;
-    items = [
+    all = [
       for (final e in app.events)
         if (sameDay(e.startsAt!, day)) e,
     ];
@@ -123,8 +129,6 @@ class _Events extends ConsumerState<Events> {
         ? ''
         : failed
         ? 'offline'
-        : items.isEmpty
-        ? 'empty'
         : '';
   }
 
@@ -170,12 +174,8 @@ class _Events extends ConsumerState<Events> {
       await refreshing;
       if (!mounted || value != day) return;
       setState(() {
-        items = result;
-        variant = campus.network.offline
-            ? 'offline'
-            : items.isEmpty
-            ? 'empty'
-            : '';
+        all = result;
+        variant = campus.network.offline ? 'offline' : '';
         loading = false;
       });
     } on StateError {
@@ -219,7 +219,8 @@ class _Events extends ConsumerState<Events> {
     ref.listen(appDataProvider, (_, next) => queueFeedback(next));
     final app = ref.watch(appDataProvider);
     if (!demo) show(app);
-    final shown = !loading && variant != 'empty' && variant != 'offline';
+    final blank = variant == 'empty' || variant != 'offline' && items.isEmpty;
+    final shown = !loading && !blank && variant != 'offline';
     if (shown) followLive();
     return Slip(
       header: [
@@ -236,7 +237,9 @@ class _Events extends ConsumerState<Events> {
         ),
         gap(12),
         DayStrip(day, select, marked: marked(app)),
-        gap(9),
+        gap(4),
+        TypeFilter(type, (value) => setState(() => type = value)),
+        gap(2),
         const DashedDivider(),
       ],
       tail: [if (shown) ...summary(app)],
@@ -248,7 +251,7 @@ class _Events extends ConsumerState<Events> {
                   reverse: variant == 'loading2',
                   child: const EventSkeleton(),
                 )
-              : variant == 'empty'
+              : blank
               ? empty(app)
               : variant == 'offline'
               ? saved(app)
@@ -307,8 +310,10 @@ class _Events extends ConsumerState<Events> {
   Iterable<DateTime> marked(AppData app) {
     final now = ref.read(nowProvider)();
     return [
-      for (final e in app.events) ?e.start(now),
-      for (final a in app.history) a.at,
+      for (final e in app.events)
+        if (fits(e)) ?e.start(now),
+      if (type == null)
+        for (final a in app.history) a.at,
     ];
   }
 
@@ -372,8 +377,8 @@ class _Events extends ConsumerState<Events> {
 
   /// The events of the open day from the last answer of the server.
   Iterable<Event> saveable(AppData app) {
-    if (demo) return schedule.take(5).where((e) => e != live);
-    return app.events.where((e) => sameDay(e.startsAt!, day));
+    if (demo) return schedule.take(5).where((e) => e != live && fits(e));
+    return app.events.where((e) => sameDay(e.startsAt!, day) && fits(e));
   }
 
   /// The first event after the open day.
@@ -383,6 +388,7 @@ class _Events extends ConsumerState<Events> {
     final later = app.events
         .where(
           (e) =>
+              fits(e) &&
               e.status == Status.upcoming &&
               !(e.start(now)?.isBefore(tomorrow) ?? true),
         )
@@ -416,8 +422,10 @@ class _Events extends ConsumerState<Events> {
           ],
         ),
         gap(12),
-        const InkText(
-          'Nothing printed for this day. Go touch grass.',
+        InkText(
+          type == null
+              ? 'Nothing printed for this day. Go touch grass.'
+              : 'No ${type!.plural.toLowerCase()} on this day.',
           bold: false,
           height: 1.42,
         ),
@@ -425,7 +433,7 @@ class _Events extends ConsumerState<Events> {
         const DashedDivider(),
         gap(14),
         if (next == null)
-          const Caption('NO UPCOMING EVENTS YET', bold: true)
+          Caption('NO UPCOMING ${type?.plural ?? 'EVENTS'} YET', bold: true)
         else ...[
           const Caption('NEXT UP', bold: true),
           gap(6),

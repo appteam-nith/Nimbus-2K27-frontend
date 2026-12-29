@@ -135,7 +135,10 @@ class Details extends StatelessWidget {
           BackLink(back),
           gap(4),
           Caption(
-            event.club.toUpperCase(),
+            [
+              if (event.club.isNotEmpty) event.club.toUpperCase(),
+              ?event.type?.label,
+            ].join(' · '),
             bold: true,
             color: n.accent,
             tracking: 1,

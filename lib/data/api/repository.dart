@@ -27,6 +27,9 @@ class ApiRepository
   static Tier _tier(Object? name) =>
       Tier.values.asNameMap()[name] ?? Tier.standard;
 
+  static EventType? _type(Object? name) =>
+      EventType.values.asNameMap()['$name'.toLowerCase()];
+
   static Event _event(Json e, Status status, {DateTime? markedAt}) =>
       Event.dated(
         e['id'] as String,
@@ -40,6 +43,7 @@ class ApiRepository
         markedAt: markedAt == null ? null : clockLabel(markedAt),
         count: e['attendanceCount'] as int? ?? 0,
         tier: _tier(e['pointTier']),
+        type: _type(e['type']),
       );
 
   /// Every published event.
@@ -351,6 +355,7 @@ class ApiRepository
       'startTime': iso(event.startsAt!),
       'endTime': iso(event.endsAt!),
       'pointTier': event.tier.name,
+      'type': ?event.type?.name,
     };
     final created = event.id.isEmpty;
     final data = created

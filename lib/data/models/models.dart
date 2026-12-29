@@ -96,6 +96,18 @@ enum Tier {
   final int pool;
 }
 
+/// What kind of event it is. Students filter by it. The server stores [name].
+enum EventType {
+  workshop('WORKSHOP', 'WORKSHOPS'),
+  hackathon('HACKATHON', 'HACKATHONS'),
+  game('GAME', 'GAMES'),
+  contest('CONTEST', 'CONTESTS'),
+  talk('TALK', 'TALKS');
+
+  const EventType(this.label, this.plural);
+  final String label, plural;
+}
+
 class Event {
   const Event(
     this.id,
@@ -114,6 +126,7 @@ class Event {
     this.count = 0,
     this.expected,
     this.tier = Tier.standard,
+    this.type,
   });
 
   /// An event with real dates. The labels follow from them.
@@ -129,6 +142,7 @@ class Event {
     this.markedAt,
     this.count = 0,
     this.tier = Tier.standard,
+    this.type,
   }) : sessions = const [],
        expected = null,
        time = clockLabel(startsAt),
@@ -149,6 +163,9 @@ class Event {
   final int count;
   final int? expected;
   final Tier tier;
+
+  /// Null for events made before the app asked for it.
+  final EventType? type;
 
   /// When the event starts. Demo labels are read in the year of [now].
   DateTime? start(DateTime now) {
@@ -178,5 +195,6 @@ class Event {
     count: count,
     expected: expected,
     tier: tier,
+    type: type,
   );
 }

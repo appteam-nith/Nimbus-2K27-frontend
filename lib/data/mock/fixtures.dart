@@ -24,6 +24,7 @@ const live = Event(
   status: Status.live,
   count: 62,
   expected: 80,
+  type: EventType.contest,
 );
 const demoSession = (
   email: collegeEmail,
@@ -48,6 +49,7 @@ const schedule = [
     '12:30 PM',
     'CS Block Lab 2',
     end: '1:00 PM',
+    type: EventType.hackathon,
   ),
   Event(
     'drone',
@@ -59,6 +61,7 @@ const schedule = [
     description:
         'Take the quad up solo for the first time. Bring goggles; batteries on us.',
     end: '3:30 PM',
+    type: EventType.workshop,
   ),
   Event(
     'circuit',
@@ -66,10 +69,11 @@ const schedule = [
     '4:30 PM',
     'EC Block Hall 1',
     end: '6:00 PM',
+    type: EventType.contest,
   ),
   Event('walk', 'Photography Walk', '5:15 PM', 'Main Gate'),
   Event('mic', 'Open Mic Night', '6:00 PM', 'Student Activity Centre'),
-  Event('quiz', 'Quiz Finals', '7:00 PM', 'Seminar Hall'),
+  Event('quiz', 'Quiz Finals', '7:00 PM', 'Seminar Hall', type: EventType.game),
   Event('movie', 'Movie Under Stars', '8:00 PM', 'Sports Ground'),
 ];
 final historyItems = <Attendance>[
@@ -159,6 +163,7 @@ const planned = [
     'EC Lab 3',
     day: 'Mon 22 Dec',
     end: '9:00 PM',
+    type: EventType.workshop,
   ),
   Event(
     'alumni',
@@ -168,6 +173,7 @@ const planned = [
     day: 'Wed 24 Dec',
     end: '5:30 PM',
     status: Status.draft,
+    type: EventType.talk,
   ),
 ];
 const past = [
