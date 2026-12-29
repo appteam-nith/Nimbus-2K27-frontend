@@ -58,9 +58,13 @@ class EventRow extends StatelessWidget {
     final since = event.markedAt == null ? '' : ' ${event.markedAt}';
     final second = dual && index == 2;
     final color = Palette.stops[dual && index >= 2 ? index - 1 : index % 5];
+    // Beside a poster the club gets its own line.
     final venue = [
-      event.venue,
-      if (event.club.isNotEmpty) event.club,
+      if (event.poster == null || event.club.isEmpty)
+        event.venue
+      else
+        '${event.venue}\n${event.club}',
+      if (event.poster == null && event.club.isNotEmpty) event.club,
       if (attended) 'ATTENDED',
       if (event.status == Status.ended) 'ENDED',
       if (event.status == Status.cancelled) 'CANCELLED',
@@ -110,7 +114,9 @@ class EventRow extends StatelessWidget {
               bottom: dual && live
                   ? 12
                   : live
-                  ? 44
+                  ? event.poster == null
+                        ? 44
+                        : 24
                   : attended
                   ? dual
                         ? 37
