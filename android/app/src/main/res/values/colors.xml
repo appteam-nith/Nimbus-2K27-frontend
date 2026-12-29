@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The page colour of the Paper theme, so the launch animation starts without a jump. -->
+    <color name="launch">#E9E6DF</color>
+</resources>
