@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:nimbus/data/app_data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+import 'package:nimbus/core/theme/theme_mode.dart';
 import 'package:nimbus/core/widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,15 +17,21 @@ import 'package:nimbus/features/scanner/scanner.dart';
 import 'package:nimbus/router/app_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
-/// True after the student agreed to use the camera, until the app closes.
+/// True after the student agreed to use the camera. The phone remembers it, so
+/// the page that asks shows only once, or again after the access was taken back.
 final cameraAllowedProvider = NotifierProvider<CameraAllowed, bool>(
   CameraAllowed.new,
 );
 
 class CameraAllowed extends Notifier<bool> {
   @override
-  bool build() => false;
-  void set(bool value) => state = value;
+  bool build() => ref.watch(preferences).getBool(_key) ?? false;
+  static const _key = 'camera';
+  void set(bool value) {
+    if (value == state) return;
+    state = value;
+    ref.read(preferences).setBool(_key, value);
+  }
 }
 
 class Capture extends ConsumerStatefulWidget {
