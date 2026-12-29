@@ -33,7 +33,7 @@ const demoSession = (
   admin: false,
   appTeam: false,
   club: club,
-  clubId: null,
+  clubId: club,
 );
 const schedule = [
   Event(

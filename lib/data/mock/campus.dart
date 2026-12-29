@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:nimbus/data/mock/display_codes.dart';
 import 'package:nimbus/data/mock/decode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -177,11 +179,7 @@ class Campus
   @override
   Future<List<LeaderEntry>> leaders(bool showClubs, {int offset = 0}) async {
     await network.delay();
-    return (showClubs
-            ? [for (final c in clubList) LeaderEntry(c.name, 0)]
-            : ranking)
-        .skip(offset)
-        .toList();
+    return (showClubs ? _clubBoard : ranking).skip(offset).toList();
   }
 
   @override
@@ -202,7 +200,7 @@ class Campus
     return AppData(
       student: student,
       ranking: ranking,
-      clubs: [for (final c in clubList) LeaderEntry(c.name, 0)],
+      clubs: _clubBoard,
       history: receipts,
       managed: List.of(managed),
       events: [
@@ -398,15 +396,29 @@ class Campus
   Future<void> reversePoints(String entryId) async => reversed.add(entryId);
 
   final clubList = <ClubItem>[
-    for (final name in fixtures.clubs) (id: name, name: name),
+    for (final name in fixtures.clubs) (id: name, name: name, logo: null),
   ];
+
+  List<LeaderEntry> get _clubBoard => [
+    for (final c in clubList) LeaderEntry(c.name, 0, id: c.id, logo: c.logo),
+  ];
+
+  @override
+  Future<void> setClubLogo(String clubId, Uint8List png) async {
+    final i = clubList.indexWhere((c) => c.id == clubId);
+    clubList[i] = (
+      id: clubId,
+      name: clubList[i].name,
+      logo: Uri.dataFromBytes(png, mimeType: 'image/png').toString(),
+    );
+  }
 
   @override
   Future<List<ClubItem>> clubs() async => [...clubList];
 
   @override
   Future<void> addClub(String name) async =>
-      clubList.add((id: name, name: name));
+      clubList.add((id: name, name: name, logo: null));
 
   @override
   Future<void> moveClub(String id, {required bool up}) async {

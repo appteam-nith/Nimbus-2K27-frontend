@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -47,6 +48,36 @@ void main() {
       expect(await repository.scan('e1', 'v1.x'), value, reason: key);
     }
   });
+
+  test(
+    'a club picture goes up as it is and comes back as an address',
+    () async {
+      final repository = ApiRepository(
+        connect((request) async {
+          if (request.method == 'PUT') {
+            expect(request.url.path, '/v1/leaderboards/clubs/c1/logo');
+            expect(request.headers['content-type'], 'image/png');
+            expect(request.bodyBytes, [1, 2]);
+            return good({});
+          }
+          return good({
+            'items': [
+              {'id': 'c1', 'name': 'A', 'logoUrl': '/leaderboards/clubs/c1/l'},
+              {'id': 'c2', 'name': 'B', 'logoUrl': 'https://x.test/b.png'},
+              {'id': 'c3', 'name': 'C', 'logoUrl': null},
+            ],
+          });
+        }),
+      );
+      await repository.setClubLogo('c1', Uint8List.fromList([1, 2]));
+      final clubs = await repository.leaders(true);
+      expect(clubs.map((c) => (c.id, c.logo)), [
+        ('c1', 'https://api.test/v1/leaderboards/clubs/c1/l'),
+        ('c2', 'https://x.test/b.png'),
+        ('c3', null),
+      ]);
+    },
+  );
 
   test('feedback uses the option codes of the server', () async {
     final bodies = <Object?>[];

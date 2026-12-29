@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:nimbus/data/models/app_data.dart';
 import 'package:nimbus/data/models/models.dart';
 
@@ -83,6 +85,10 @@ abstract interface class AdminRepository {
 
   /// The attendee list of [eventId] as a CSV file.
   Future<String> attendanceCsv(String eventId);
+
+  /// Gives a club a new square [png] on the leaderboard. An organizer may
+  /// change the own club only, the app team every one.
+  Future<void> setClubLogo(String clubId, Uint8List png);
 
   /// Who won [eventId], best first. Empty until the winners are declared.
   Future<List<Winner>> winners(String eventId);

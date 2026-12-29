@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/api/config.dart';
 import 'package:nimbus/data/api/qr.dart';
@@ -40,12 +43,14 @@ void main() {
         endsAt: now.add(const Duration(minutes: 30)),
         status: Status.live,
         tier: Tier.small,
+        type: EventType.game,
       ),
     );
     final event = await publish('Live test'), other = await publish('Other');
     final before = await phone.bootstrap();
     expect(before.find(event.id)!.status, Status.live);
     expect(before.find(event.id)!.club, club.session.value!.club);
+    expect(before.find(event.id)!.type, EventType.game);
     expect(
       (await phone.events(now)).map((e) => e.id),
       containsAll([event.id, other.id]),
@@ -114,6 +119,20 @@ void main() {
       absent.post('/events/${event.id}/feedback', {'rating': 5}),
       throwsA(
         isA<ApiException>().having((e) => e.code, 'code', 'NOT_ATTENDED'),
+      ),
+    );
+
+    // Everyone gets the picture that the club uploads.
+    final picture = File('assets/avatars/fox.png').readAsBytesSync();
+    final own = club.session.value!.clubId!;
+    await desk.setClubLogo(own, picture);
+    final board = await phone.leaders(true);
+    final logo = board.firstWhere((c) => c.id == own).logo!;
+    expect(await http.readBytes(Uri.parse(logo)), picture);
+    await expectLater(
+      desk.setClubLogo(board.firstWhere((c) => c.id != own).id, picture),
+      throwsA(
+        isA<ApiException>().having((e) => e.code, 'code', 'NOT_YOUR_CLUB'),
       ),
     );
 

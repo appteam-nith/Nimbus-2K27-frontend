@@ -61,7 +61,7 @@ typedef PointsEntry = ({
   DateTime at,
   bool reversible,
 });
-typedef ClubItem = ({String id, String name});
+typedef ClubItem = ({String id, String name, String? logo});
 
 /// Who signed in. The backend decides the role; the app never guesses it.
 /// [admin] opens the club side, for organizers and the app team. [appTeam] adds

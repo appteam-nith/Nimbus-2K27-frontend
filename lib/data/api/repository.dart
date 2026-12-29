@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:nimbus/data/api/client.dart';
 import 'package:nimbus/data/models/app_data.dart';
@@ -93,10 +94,17 @@ class ApiRepository
     ];
   }
 
-  static LeaderEntry _leader(Json e) => LeaderEntry(
+  /// The server sends its own pictures as a path below the API address.
+  String? _logo(Json club) {
+    final url = club['logoUrl'] as String?;
+    return url != null && url.startsWith('/') ? '${api.base}$url' : url;
+  }
+
+  LeaderEntry _leader(Json e) => LeaderEntry(
     e['name'] as String,
     e['totalPoints'] as int? ?? 0,
     id: (e['userId'] ?? e['id']) as String?,
+    logo: _logo(e),
   );
 
   Future<Json> _board(String name, [int offset = 0]) =>
@@ -401,6 +409,10 @@ class ApiRepository
       api.text('/events/$eventId/attendance/export');
 
   @override
+  Future<void> setClubLogo(String clubId, Uint8List png) =>
+      api.putPng('/leaderboards/clubs/$clubId/logo', png);
+
+  @override
   Future<List<Winner>> winners(String eventId) async {
     final data = await api.get('/points/events/$eventId/results');
     return [
@@ -499,7 +511,7 @@ class ApiRepository
   @override
   Future<List<ClubItem>> clubs() async => [
     for (final c in _items(await _board('clubs')))
-      (id: c['id'] as String, name: c['name'] as String),
+      (id: c['id'] as String, name: c['name'] as String, logo: _logo(c)),
   ];
 
   @override
